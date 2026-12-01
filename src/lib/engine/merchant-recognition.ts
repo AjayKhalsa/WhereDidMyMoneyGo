@@ -32,7 +32,8 @@ export function recognizedMerchants(text: string): MerchantEntry[] {
   return matches.filter(m => !(m.name === 'Swiggy' && matches.some(v => v.name === 'Instamart'))
     && !(m.name === 'YouTube Premium' && matches.some(v => v.name === 'YouTube Music'))
     && !(m.name === 'Amazon' && matches.some(v => ['Amazon Prime','Prime','Amazon Fresh'].includes(v.name)))
-    && !(m.name === 'Amazon Prime' && matches.some(v => v.name === 'Prime'))
+    && !(m.name === 'Prime' && matches.some(v => v.name === 'Amazon Prime') && !/\bprime ?video\b/.test(normalized(text)))
+    && !(m.name === 'Amazon Prime' && matches.some(v => v.name === 'Prime') && /\bprime ?video\b/.test(normalized(text)))
     && !(m.name === 'Nykaa' && matches.some(v => v.name === 'Nykaa Fashion')));
 }
 

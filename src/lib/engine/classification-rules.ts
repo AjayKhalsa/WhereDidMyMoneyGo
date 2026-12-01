@@ -10,8 +10,12 @@ export const explicitCorrection = (rule: ClassificationRule) =>
 /** Weak, unscoped legacy meal guesses must not block stronger merchant evidence.
  * Explicit corrections, conditional rules and cross-family choices are preserved. */
 function supersededLegacyRule(rule: ClassificationRule, text: string): boolean {
-  if (rule.learningEvidence || rule.conditions || rule.confidence >= 0.85) return false;
+  if (rule.conditions || explicitCorrection(rule)) return false;
   const specific = automaticSubcategory(text);
+  const refinement = rule.categoryId === 'bills.subscription' && ['bills.software','entertainment.ott'].includes(specific?.categoryId??'')
+    || rule.categoryId === 'bills.fees' && ['bills.bank-fees','bills.interest'].includes(specific?.categoryId??'');
+  if (refinement && (rule.learningEvidence?.source === 'history' || !rule.learningEvidence && rule.confidence < 0.85)) return true;
+  if (rule.learningEvidence || rule.confidence >= 0.85) return false;
   const known = recognizedMerchants(text);
   const category = specific?.categoryId ?? (known.length === 1 ? known[0]!.categoryId : undefined);
   return !!category && (rule.categoryId.split('.')[0] === category.split('.')[0]

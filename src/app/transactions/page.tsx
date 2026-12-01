@@ -3,6 +3,7 @@
 import { DataLoadError } from "@/components/layout/data-load-error";
 
 import { useEffect, useMemo, useState } from "react";
+import { readTransactionView } from "@/lib/domain/transaction-view";
 import { BankIcon } from "@/components/ui/bank-icon";
 import { InfoButton } from "@/components/ui/info-button";
 import { isSupabaseConfigured } from "@/lib/data/supabase-client";
@@ -55,6 +56,18 @@ export default function TransactionsPage() {
   const [barFilter, setBarFilter] = useState<TransactionFilter>({});
   const [range, setRange] = useState<RangePreset>("month");
 
+  const [restoredFor,setRestoredFor]=useState<string|null>(null);
+  const profileId=db?.profile.id;
+  useEffect(()=>{
+    if(!profileId)return;
+    let saved=null;
+    try{saved=readTransactionView(sessionStorage.getItem(`wdmmg:transaction-view:${profileId}`));}catch{/* Storage may be blocked. */}
+    setRange(saved?.range??'month');setSortOrder(saved?.sortOrder??'newest');setBarFilter(saved?.filter??{});setRestoredFor(profileId);
+  },[profileId]);
+  useEffect(()=>{
+    if(!profileId||restoredFor!==profileId)return;
+    try{sessionStorage.setItem(`wdmmg:transaction-view:${profileId}`,JSON.stringify({version:1,range,sortOrder,filter:barFilter}));}catch{/* Current view still works without persistence. */}
+  },[profileId,restoredFor,range,sortOrder,barFilter]);
   const transactions = useMemo(() => db?.transactions ?? [], [db?.transactions]);
   useEffect(()=>{
     if(!db?.profile.id||!isSupabaseConfigured)return;

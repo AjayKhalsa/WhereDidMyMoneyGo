@@ -11,7 +11,7 @@ import {merchantPayee} from './merchant-identity';
 export function subscriptionCategory(id:string|undefined,categories:Category[]):boolean{
  const seen=new Set<string>();
  while(id&&!seen.has(id)){
-  if(id==='bills.subscription')return true;
+  if(['bills.subscription','bills.software','entertainment.ott'].includes(id))return true;
   seen.add(id);id=categories.find(category=>category.id===id)?.parentId??undefined;
  }
  return false;

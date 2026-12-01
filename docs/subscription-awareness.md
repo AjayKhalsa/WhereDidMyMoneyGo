@@ -69,3 +69,18 @@ children and Indian day/month boundaries, including a non-Indian host timezone.
 
 This phase adds read-only analysis and reuses existing user-confirmed editors.
 It requires no schema update, paid service, provider connection or new budget.
+
+## Software and entertainment categories
+
+The overview includes legacy Subscription, Apps & Software and Entertainment / OTT
+(and their descendants). One-off software purchases count as recorded costs, but
+only saved recurring reminders create scheduled commitments. Amazon Prime bundled
+memberships remain separate from explicit Prime Video charges.
+
+Approved additive categories under Bills & Subscriptions: Apps & Software,
+Professional Services, Bank Fees, and Interest Charges. Existing Fees & Interest
+remains available for mixed historical charges. Recognised providers and explicit
+fee descriptions use the specific categories in both Gmail and quick entry.
+Explicit manual corrections and conditional rules retain priority. Legacy learned
+generic labels can refine without treating old/new category history as a conflict.
+Category additions do not relabel past transactions or change financial types.

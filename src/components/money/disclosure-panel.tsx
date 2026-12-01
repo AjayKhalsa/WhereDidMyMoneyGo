@@ -104,6 +104,7 @@ export function MoneyRow({
   onClick,
   className,
   wrapSublabel = false,
+  icon,
 }: {
   label: string;
   sublabel?: string;
@@ -112,6 +113,7 @@ export function MoneyRow({
   onClick?: () => void;
   className?: string;
   wrapSublabel?: boolean;
+  icon?: ReactNode;
 }) {
   const Element = onClick ? "button" : "div";
   return (
@@ -123,7 +125,8 @@ export function MoneyRow({
         className,
       )}
     >
-      <span className="min-w-0">
+      {icon&&<span className="shrink-0">{icon}</span>}
+      <span className="min-w-0 flex-1">
         <span className="block truncate text-[14.5px] font-medium text-ink">
           {label}
         </span>

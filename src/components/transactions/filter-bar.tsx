@@ -135,6 +135,13 @@ export function FilterBar({
         </div>
       )}
 
+      <div className="flex flex-wrap gap-1.5" aria-label="Active filters">{([
+        ...(filter.types??[]).map(id=>({key:'types' as const,id,label:TYPE_OPTIONS.find(t=>t.value===id)?.label??id})),
+        ...(filter.groupIds??[]).map(id=>({key:'groupIds' as const,id,label:categories.nameOf(id)})),
+        ...(filter.contexts??[]).map(id=>({key:'contexts' as const,id,label:contextLabel(id)})),
+        ...(filter.accountIds??[]).map(id=>({key:'accountIds' as const,id,label:db?.accounts.find(a=>a.id===id)?.name??'Saved account'})),
+      ]).map(item=><button key={`${item.key}:${item.id}`} type="button" aria-label={`Remove ${item.label} filter`} onClick={()=>{const values=filter[item.key]?.filter(v=>v!==item.id);set({[item.key]:values?.length?values:undefined});}} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-accent-soft px-3 text-xs text-accent-ink">{item.label}<X className="h-3 w-3" aria-hidden="true"/></button>)}</div>
+
       <details className="group rounded-xl border border-line bg-surface px-3"><summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">More filters<span className="ml-2 text-xs font-normal text-ink-tertiary">Type, category, context & account</span></summary><div className="grid gap-2 pb-3 sm:grid-cols-2 lg:grid-cols-4">
         <SelectField
           label="Type"
@@ -225,9 +232,9 @@ export function FilterBar({
                   aria-checked={selected}
                   disabled={overridden.has("date")}
                   onClick={() => onRangeChange(option.value)}
-                  className="focus:outline-none disabled:opacity-40"
+                  className="min-h-11 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40"
                 >
-                  <Chip tone={selected ? "accent" : "neutral"}>
+                  <Chip tone={selected ? "accent" : "neutral"} className="min-h-9 rounded-full px-3">
                     {option.label}
                   </Chip>
                 </button>
@@ -238,9 +245,10 @@ export function FilterBar({
           <button
             type="button"
             onClick={() => set({ needsReview: !filter.needsReview || undefined })}
-            className="focus:outline-none"
+            aria-pressed={!!filter.needsReview}
+            className="min-h-11 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
           >
-            <Chip tone={filter.needsReview ? "accent" : "neutral"}>
+            <Chip tone={filter.needsReview ? "accent" : "neutral"} className="min-h-9 rounded-full px-3">
               Needs review
             </Chip>
           </button>

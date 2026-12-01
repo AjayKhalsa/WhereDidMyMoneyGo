@@ -78,6 +78,10 @@ export function historicalRules(transactions: Transaction[], existing: Classific
   const rules:ClassificationRule[]=[], conflicts:string[]=[];
   for(const [key,rows] of groups){
     if(new Set(rows.map(t=>t.categoryId)).size!==1){
+      const specific=automaticSubcategory(key)?.categoryId;
+      const compatible = specific && (['bills.software','entertainment.ott'].includes(specific) && rows.every(t=>['bills.subscription',specific].includes(t.categoryId!))
+        || ['bills.bank-fees','bills.interest'].includes(specific) && rows.every(t=>['bills.fees',specific].includes(t.categoryId!)));
+      if(compatible)continue;
       // A platform can have delivery, coffee and meal labels without any
       // disagreement about Food & Dining. Do not learn a particular leaf from
       // mixed history, but let current merchant/time evidence choose one.
