@@ -2,7 +2,12 @@
 
 import { DataLoadError } from "@/components/layout/data-load-error";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { BankIcon } from "@/components/ui/bank-icon";
+import { InfoButton } from "@/components/ui/info-button";
+import { isSupabaseConfigured } from "@/lib/data/supabase-client";
+import { resolveDisplayTimes, type DisplayTimeEvidence } from "@/lib/gmail/display-time";
+import type { TransactionSortOrder } from "@/lib/domain/transaction-time";
 import { SearchX } from "lucide-react";
 import { useMoneyText } from "@/lib/hooks/use-privacy";
 import {
@@ -42,11 +47,22 @@ export default function TransactionsPage() {
   const money = useMoneyText();
   const { status, error, db, now, categories, cycleStartDay, personalTransactions } = useFinance();
 
+  const [sortOrder,setSortOrder]=useState<TransactionSortOrder>("newest");
+  const [savedTimes,setSavedTimes]=useState<DisplayTimeEvidence[]>([]);
+  const [timeError,setTimeError]=useState(false);
+  const [timeRetry,setTimeRetry]=useState(0);
   const [query, setQuery] = useState("");
   const [barFilter, setBarFilter] = useState<TransactionFilter>({});
   const [range, setRange] = useState<RangePreset>("month");
 
   const transactions = useMemo(() => db?.transactions ?? [], [db?.transactions]);
+  useEffect(()=>{
+    if(!db?.profile.id||!isSupabaseConfigured)return;
+    const controller=new AbortController();setSavedTimes([]);setTimeError(false);
+    void fetch('/api/gmail/timing',{signal:controller.signal}).then(async r=>{if(!r.ok)throw new Error('Time evidence unavailable');return r.json();}).then(data=>{if(!controller.signal.aborted)setSavedTimes(data.displayEvidence??[]);}).catch(()=>{if(!controller.signal.aborted)setTimeError(true);});
+    return ()=>controller.abort();
+  },[db?.profile.id,transactions.length,timeRetry]);
+  const displayTimes=useMemo(()=>resolveDisplayTimes(transactions,savedTimes),[transactions,savedTimes]);
   const linkedNames = useMemo(() => {
     const subscriptions = new Map(db?.recurring.map(rule => [rule.id, rule.description]));
     return new Map(transactions.filter(t => t.recurringId).map(t => [t.id, subscriptions.get(t.recurringId!) ?? ""]));
@@ -108,12 +124,15 @@ export default function TransactionsPage() {
   }
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-4">
       <PageHeader
         title="Transactions"
-        description="Everything you've recorded, searchable."
       />
 
+      <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Filter by bank or account">
+        <button disabled={parsed.terms.some(t=>t.kind==='account')} aria-pressed={!barFilter.accountIds?.length} onClick={()=>setBarFilter({...barFilter,accountIds:undefined})} className={`min-h-11 shrink-0 rounded-full border px-4 text-sm disabled:opacity-40 ${!barFilter.accountIds?.length?'border-ink bg-ink text-surface':'border-line bg-surface'}`}>All accounts</button>
+        {db?.accounts.filter(a=>a.isActive||transactions.some(t=>t.accountId===a.id||t.toAccountId===a.id)).sort((a,b)=>Number(a.type==='CASH')-Number(b.type==='CASH')||a.name.localeCompare(b.name)).map(a=><button key={a.id} disabled={parsed.terms.some(t=>t.kind==='account')} aria-pressed={barFilter.accountIds?.includes(a.id)??false} onClick={()=>setBarFilter({...barFilter,accountIds:barFilter.accountIds?.includes(a.id)?undefined:[a.id]})} className={`flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-3 text-sm disabled:opacity-40 ${barFilter.accountIds?.includes(a.id)?'border-accent bg-accent-soft':'border-line bg-surface'}`}><BankIcon account={a}/><span>{a.name}{a.hint?` · ${a.hint}`:''}</span></button>)}
+      </div>
       <FilterBar
         query={query}
         onQueryChange={setQuery}
@@ -154,7 +173,11 @@ export default function TransactionsPage() {
           }
         />
       ) : (
-        <TransactionList transactions={results} showTime />
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2"><span className="text-xs text-ink-secondary">{results.length} transactions</span><div className="flex items-center gap-1"><InfoButton title="Transaction times">Times are in India time. Bank or confirmed transaction time comes first; otherwise, a saved email-received time is shown with an email label. Delayed emails stay grouped under the recorded bank day. Entries with no clock stay last within their day. Display times do not change balances, dates or meal-time insights.</InfoButton><select aria-label="Transaction order" value={sortOrder} onChange={e=>setSortOrder(e.target.value as TransactionSortOrder)} className="min-h-11 rounded-xl border border-line bg-surface px-3 text-sm"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></div></div>
+          {timeError&&<p role="status" className="text-xs text-ink-secondary">Some linked email times couldn’t load. Saved transaction times are still shown. <button onClick={()=>setTimeRetry(n=>n+1)} className="min-h-11 underline">Retry</button></p>}
+          <TransactionList transactions={results} showTime sortOrder={sortOrder} displayTimes={displayTimes}/>
+        </div>
       )}
 
       {summary.largest && results.length > 3 && (
@@ -188,51 +211,17 @@ function ResultSummary({
   summary: ReturnType<typeof summariseResults>;
 }) {
   const money = useMoneyText();
-  return (
-    <div className="rounded-[var(--radius-card)] border border-line bg-surface p-4 sm:p-5">
-      <p className="text-[13px] text-ink-secondary">{headline}</p>
+  const cells=[
+    ...(summary.expenseCount>0?[{label:'Spent',value:summary.spent,tone:''}]:[]),
+    ...(summary.income>0?[{label:'Received',value:summary.income,tone:'text-positive'}]:[]),
+    ...(summary.moved>0?[{label:'Moved',value:summary.moved,tone:'text-ink-secondary'}]:[]),
+  ];
+  return <div className="rounded-2xl border border-line bg-surface p-3 sm:p-4">
+    {headline!=='Everything in range'&&<p className="mb-2 text-xs text-ink-secondary">{headline}</p>}
+    <div className="grid grid-cols-3 gap-2">{cells.map(c=><div key={c.label} className="min-w-0"><p className="mb-1 text-[11px] text-ink-tertiary">{c.label}</p><Amount value={c.value} size="sm" className={c.tone}/></div>)}</div>
+    <p className="mt-2 text-[11px] text-ink-tertiary">{summary.expenseCount>0?`${summary.expenseCount} ${pluralise(summary.expenseCount,'expense')} · ${money(summary.averageExpense)} average`:`${summary.count} ${pluralise(summary.count,'row')}, none spending`}</p>
+  </div>;
 
-      <div className="mt-2 flex flex-wrap items-baseline gap-x-6 gap-y-2">
-        {summary.expenseCount > 0 && (
-          <div>
-            <Amount value={summary.spent} size="lg" />
-            <p className="mt-0.5 text-[12px] text-ink-tertiary">
-              across {summary.expenseCount}{" "}
-              {pluralise(summary.expenseCount, "expense")} · avg{" "}
-              {money(summary.averageExpense)}
-            </p>
-          </div>
-        )}
-
-        {summary.income > 0 && (
-          <div>
-            <Amount value={summary.income} size="md" className="text-positive" />
-            <p className="mt-0.5 text-[12px] text-ink-tertiary">received</p>
-          </div>
-        )}
-
-        {summary.moved > 0 && (
-          <div>
-            <Amount
-              value={summary.moved}
-              size="md"
-              className="text-ink-secondary"
-            />
-            <p className="mt-0.5 text-[12px] text-ink-tertiary">
-              moved, not spent
-            </p>
-          </div>
-        )}
-      </div>
-
-      {summary.expenseCount === 0 && summary.count > 0 && (
-        <p className="mt-1.5 text-[12.5px] text-ink-tertiary">
-          {summary.count} {pluralise(summary.count, "row")}, none of them
-          spending.
-        </p>
-      )}
-    </div>
-  );
 }
 
 /** "July · Dating spend" — built from whatever the query was understood to mean. */

@@ -6,7 +6,9 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { contextLabel } from "@/lib/domain/contexts";
-import { timeLabel } from "@/lib/domain/transaction-time";
+import { CategoryIcon, categoryTone } from "@/components/ui/category-icon";
+import { BankIcon } from "@/components/ui/bank-icon";
+import { timeLabel, transactionDisplayTime, type DisplayTime } from "@/lib/domain/transaction-time";
 import type { Transaction } from "@/lib/domain/types";
 import { useFinance } from "@/lib/hooks/use-finance";
 import {useMoneyText} from "@/lib/hooks/use-privacy";
@@ -49,14 +51,17 @@ export function TransactionRow({
   transaction,
   onSelect,
   showTime,
+  savedTime,
   className,
 }: {
   transaction: Transaction;
   onSelect?: (transaction: Transaction) => void;
   showTime?: boolean;
+  savedTime?: DisplayTime;
   className?: string;
 }) {
   const money=useMoneyText();
+  const clock=transactionDisplayTime(transaction,savedTime);
   const { categories, db, transactionIndex: index } = useFinance();
   const original=index.originalById.get(transaction.id)??transaction;
   const personal=index.personalById.get(transaction.id)?.amount??transaction.amount;
@@ -80,7 +85,7 @@ export function TransactionRow({
   if (adjustment) meta.push("Balance adjustment · excluded from budget");
   if(forwarded)meta.push("Forwarded money");
   if (!adjustment && !forwarded && transaction.type === "EXPENSE" && transaction.categoryId) {
-    meta.push(categories.groupNameOf(transaction.categoryId));
+    meta.push(categories.nameOf(transaction.categoryId));
   }
   for (const context of transaction.contexts) {
     if (context.value === "weekend" || context.value === "late-night") continue;
@@ -105,50 +110,29 @@ export function TransactionRow({
         className,
       )}
     >
-      {marker && Icon ? (
-        <span
-          className={cn(
-            "flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
-            marker.className,
-          )}
-          aria-label={linked&&transaction.type==='INCOME'?linkLabel:marker.label}
-        >
-          <Icon className="h-4 w-4" strokeWidth={1.9} />
+      <span className="relative mr-1 flex h-11 w-11 shrink-0 items-center justify-center">
+        <span className={cn('flex h-11 w-11 items-center justify-center rounded-full',marker?.className??categoryTone(categories.groupOf(transaction.categoryId??'')?.id??transaction.categoryId))} aria-label={marker?(linked&&transaction.type==='INCOME'?linkLabel:marker.label):categories.nameOf(transaction.categoryId??'other')}>
+          {marker&&Icon?<Icon aria-hidden="true" className="h-5 w-5" strokeWidth={1.7}/>:<CategoryIcon id={transaction.categoryId} parentId={categories.groupOf(transaction.categoryId??'')?.id}/>}
         </span>
-      ) : (
-        <span className="h-8 w-1 shrink-0" aria-hidden="true" />
-      )}
+        {account&&<BankIcon account={account} className="absolute -bottom-1 -right-1 h-5 w-5 ring-2 ring-canvas"/>}
+      </span>
 
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[14.5px] font-medium text-ink">
           {subscription?.description || transaction.description || "Untitled"}
         </span>
-        <span className="mt-0.5 flex items-center gap-1.5 truncate text-[12.5px] text-ink-tertiary">
-          {meta.length > 0 && <span className="truncate">{meta.join(" · ")}</span>}
-          {meta.length > 0 && (account || showTime) && <span>·</span>}
-          {transaction.type !== "TRANSFER" && account && (
-            <span className="truncate">{account.name}</span>
-          )}
-          {showTime && (
-            <>
-              {account && transaction.type !== "TRANSFER" && <span>·</span>}
-              <span className="shrink-0 tnum">{timeLabel(transaction)}</span>
-            </>
-          )}
-        </span>
+        <span className="mt-1 block truncate text-[12px] text-ink-secondary">{meta.join(" · ") || (transaction.type==='INCOME'?(transaction.isRefund?'Refund':'Money received'):'Uncategorised')}</span>
+        {transaction.type!=='TRANSFER'&&account&&<span className="mt-0.5 block truncate text-[10px] text-ink-tertiary">{account.name}{account.hint?` · ${account.hint}`:''}</span>}
         {linked&&<span className="mt-1 block text-xs text-accent">{transaction.type==='EXPENSE'?`${links.length} linked · personal spending ${money(personal)}`:`${linkLabel} · ${links.length} link${links.length===1?'':'s'}`}</span>}
       </span>
 
-      <Amount
-        value={original.amount}
-        size="sm"
-        className={cn(
-          "shrink-0",
-          transaction.type === "INCOME" && !adjustment && "text-positive",
-          (transaction.type === "TRANSFER" || transaction.type === "INVESTMENT") &&
-            "text-ink-secondary",
-        )}
-      />
+      <span className="shrink-0 text-right">
+        <span className={cn('flex items-baseline justify-end',transaction.type==='INCOME'&&!adjustment&&'text-positive')}>
+          {transaction.type==='INCOME'&&!adjustment&&<span className="mr-0.5 text-sm">+</span>}
+          <Amount value={original.amount} size="sm" className={cn(transaction.type==='INCOME'&&!adjustment&&'text-positive',(transaction.type==='TRANSFER'||transaction.type==='INVESTMENT')&&'text-ink-secondary')}/>
+        </span>
+        {showTime&&<span title={timeLabel(transaction,savedTime)} aria-label={timeLabel(transaction,savedTime)} className="mt-1 block text-[10px] text-ink-tertiary tnum">{clock?`${clock.at.slice(0,10)!==transaction.date.slice(0,10)?`${clock.at.slice(8,10)}/${clock.at.slice(5,7)} `:''}${clock.at.slice(11,16)}${clock.source==='email'?' · email':clock.source==='logged'?' · logged':' IST'}`:'Time unavailable'}</span>}
+      </span>
     </Element>
   );
 }

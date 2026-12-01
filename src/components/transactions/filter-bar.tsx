@@ -135,7 +135,7 @@ export function FilterBar({
         </div>
       )}
 
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <details className="group rounded-xl border border-line bg-surface px-3"><summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">More filters<span className="ml-2 text-xs font-normal text-ink-tertiary">Type, category, context & account</span></summary><div className="grid gap-2 pb-3 sm:grid-cols-2 lg:grid-cols-4">
         <SelectField
           label="Type"
           value={filter.types?.[0] ?? ""}
@@ -205,6 +205,8 @@ export function FilterBar({
           ))}
         </SelectField>
       </div>
+
+      </details>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
