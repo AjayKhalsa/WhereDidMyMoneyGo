@@ -26,3 +26,13 @@ Each suggestion shows supporting transactions. Enabling a rule makes it availabl
 New manual entries now use the time of saving in India automatically, with `timing.source=logged` and `precision=estimated`. Meal/context tagging and conditional pattern suggestions may use this explicitly marked estimate; verified-time insight percentages continue to exclude it. Bank/payment evidence can replace a logging estimate when safely linked to the same transaction. Old logging clocks are not retroactively promoted to evidence. Backdating a new entry clears the default clock instead of attaching today's time. Editing an older entry preserves its saved clock.
 
 The prominent time field and Now button have been removed. A collapsed Time control inside Details remains for optional corrections. Pasted SMS and Gmail processing continue to use bank/payment clocks when present; a date-only bank message never inherits the manual logging default.
+
+## Ledger display times and sorting
+
+The transaction list can display a saved Gmail received timestamp as an explicitly labelled fallback. Existing `; email received … Asia/Kolkata` import notes work immediately. The authenticated, read-only `/api/gmail/timing` response also supplies a whitelisted `displayEvidence` array for already-linked alerts; the list accepts these only when transaction ID, amount, account, direction and bank date match. Conflicting saved clocks are skipped. The existing exact-time enrichment response stays unchanged.
+
+Verified transaction clocks take precedence. Email receipt times never become purchase-time evidence, meal rules, late-night analytics, changed ledger dates or reconciliation inputs. Delayed email timestamps include their receipt date, while their rows stay under the recorded bank day. Newest/oldest ordering applies to days and known timestamps; unknown clocks stay last within each day. Imports without saved email metadata remain explicitly unavailable. No historical transaction is rewritten by viewing the list.
+
+Gmail `internalDate` is accepted as either milliseconds or a numeric millisecond string, including India midnight rollover. Import creation time is never substituted for email receipt time.
+
+Category and subcategory glyphs are shared by transaction rows and the visual picker. Account-name bank badges render locally without third-party image requests; unknown banks/cards/cash have generic fallbacks. The bank chips select the existing account filter, including transfers involving the selected account. More filters preserves the existing type, category, context and account controls.

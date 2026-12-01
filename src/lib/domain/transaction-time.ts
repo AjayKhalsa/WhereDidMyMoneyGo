@@ -25,10 +25,43 @@ export function classificationTime(t: Pick<Transaction, "date" | "timing" | "not
   return actualTransactionTime(t) ?? (t.timing?.source === "logged" && t.timing.precision === "estimated" && t.timing.timezone === "Asia/Kolkata" && validWallTime(t.date) ? t.date.slice(0,19) : undefined);
 }
 
-export function timeLabel(t: Pick<Transaction, "date" | "timing" | "notes">): string {
+export function timeLabel(t: Pick<Transaction, "date" | "timing" | "notes">, saved?: DisplayTime): string {
+  if (!actualTransactionTime(t) && saved?.source === "transaction") return `${saved.at.slice(11,16)} IST · bank time`;
+  const received = emailReceivedTime(t) ?? (saved?.source === "email" ? saved.at : undefined);
+  if (!actualTransactionTime(t) && received) return `${received.slice(11,16)} IST · email received${received.slice(0,10) !== t.date.slice(0,10) ? ` ${received.slice(0,10)}` : ""}`;
   if (t.timing?.source === "logged" && classificationTime(t)) return `${t.date.slice(11,16)} IST · logged time`;
   const time = actualTransactionTime(t);
   return time ? `${time.slice(11, 16)} IST · ${timingFor(t).source === "user" ? "confirmed" : `${timingFor(t).source} time`}` : "Time unknown";
+}
+
+/** Presentation fallback already retained by Gmail imports. It is never used
+ * as purchase-time evidence, for meal rules, or to change the ledger day. */
+export function emailReceivedTime(t: Pick<Transaction, "notes">): string | undefined {
+  const times = [...new Set([...String(t.notes ?? "").matchAll(/; email received (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}) Asia\/Kolkata(?=\s|;|$)/g)].map(m => m[1]!).filter(validWallTime))];
+  return times.length === 1 ? times[0] : undefined;
+}
+
+export interface DisplayTime { at: string; estimated: boolean; source: "transaction" | "email" | "logged" }
+export function transactionDisplayTime(t: Pick<Transaction, "date" | "timing" | "notes">, saved?: DisplayTime): DisplayTime | undefined {
+  const exact = actualTransactionTime(t);
+  if (exact) return { at: exact, estimated: false, source: "transaction" };
+  if (saved?.source === "transaction") return saved;
+  const received = emailReceivedTime(t);
+  if (received) return { at: received, estimated: true, source: "email" };
+  if (saved?.source === "email") return saved;
+  const logged = classificationTime(t);
+  return logged ? { at: logged, estimated: true, source: "logged" } : undefined;
+}
+
+export type TransactionSortOrder = "newest" | "oldest";
+export function compareTransactionTime(a: Pick<Transaction, "id" | "date" | "timing" | "notes">, b: Pick<Transaction, "id" | "date" | "timing" | "notes">, order: TransactionSortOrder = "newest", savedA?: DisplayTime, savedB?: DisplayTime): number {
+  const direction = order === "newest" ? -1 : 1;
+  const day = a.date.slice(0,10).localeCompare(b.date.slice(0,10));
+  if (day) return day * direction;
+  const at = transactionDisplayTime(a,savedA)?.at, bt = transactionDisplayTime(b,savedB)?.at;
+  // Unknown clocks remain at the end of their day in either direction.
+  if (!at || !bt) return at ? -1 : bt ? 1 : a.id.localeCompare(b.id);
+  return at.localeCompare(bt) * direction || a.id.localeCompare(b.id);
 }
 
 export function factualTimeContexts(t: Pick<Transaction, "date" | "timing" | "notes">): TransactionContext[] {

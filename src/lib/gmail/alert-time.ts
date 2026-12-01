@@ -44,8 +44,9 @@ export function alertTime(body: string, rawDay: string, day: string, receivedAt?
   const payment = /\bPayment Time:\s*(\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?)(?:\s*(IST))?(?=[\s.,]|$)/i.exec(body);
   const paymentClock = payment && clock(payment[1]!);
   if (paymentClock) return { occurredAt: `${day}T${paymentClock}`, timeSource: "payment", timeConfidence: "exact" };
-  const received = receivedAt === undefined ? NaN : typeof receivedAt === "number" ? receivedAt : Date.parse(receivedAt);
-  if (Number.isFinite(received)) return { occurredAt: new Date(received + 330 * 60000).toISOString().slice(0, 19), timeSource: "gmail", timeConfidence: "fallback" };
+  const received = receivedAt === undefined ? NaN : typeof receivedAt === "number" || /^\d+$/.test(receivedAt) ? Number(receivedAt) : Date.parse(receivedAt);
+  const receivedDate = new Date(received + 330 * 60000);
+  if (Number.isFinite(receivedDate.getTime())) return { occurredAt: receivedDate.toISOString().slice(0, 19), timeSource: "gmail", timeConfidence: "fallback" };
   return { timeSource: "unknown", timeConfidence: "unknown" };
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { CategoryIcon } from "@/components/ui/category-icon";
 import { CategoryBrowser } from "./category-browser";
 import { Check } from "lucide-react";
 import {
@@ -81,6 +82,7 @@ export function TypePicker({
             {type.id === value && (
               <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
             )}
+            <CategoryIcon id={type.id} parentId={categoryId} className="h-3.5 w-3.5" />
             {type.name}
           </SelectableChip>
         ))}

@@ -4,7 +4,8 @@ import { netSpending, netCategoryOutflow } from "@/lib/engine/spending";
 
 import { useMemo } from "react";
 import { Receipt } from "lucide-react";
-import { dayKey, formatRelativeDay } from "@/lib/domain/dates";
+import { formatRelativeDay } from "@/lib/domain/dates";
+import { compareTransactionTime, type TransactionSortOrder, type DisplayTime } from "@/lib/domain/transaction-time";
 import { useMoneyText } from "@/lib/hooks/use-privacy";
 import type { Transaction } from "@/lib/domain/types";
 import { useAddSheet } from "@/components/add/add-sheet-provider";
@@ -25,6 +26,8 @@ export function TransactionList({
   showDayTotals = true,
   dayTotalBasis = "spending",
   showTime,
+  sortOrder = "newest",
+  displayTimes,
   emptyTitle = "No transactions yet",
   emptyDescription,
   className,
@@ -34,6 +37,8 @@ export function TransactionList({
   showDayTotals?: boolean;
   dayTotalBasis?: "spending" | "category-flow";
   showTime?: boolean;
+  sortOrder?: TransactionSortOrder;
+  displayTimes?: Map<string, DisplayTime>;
   emptyTitle?: string;
   emptyDescription?: string;
   className?: string;
@@ -45,15 +50,15 @@ export function TransactionList({
 
   const groups = useMemo(() => {
     const map = new Map<string, Transaction[]>();
-    const sorted = [...transactions].sort((a, b) => b.date.localeCompare(a.date));
+    const sorted = [...transactions].sort((a, b) => compareTransactionTime(a,b,sortOrder,displayTimes?.get(a.id),displayTimes?.get(b.id)));
     for (const transaction of sorted) {
-      const key = dayKey(transaction.date);
+      const key = transaction.date.slice(0,10);
       const list = map.get(key);
       if (list) list.push(transaction);
       else map.set(key, [transaction]);
     }
     return [...map.entries()];
-  }, [transactions]);
+  }, [transactions, sortOrder, displayTimes]);
 
   const handleSelect =
     onSelect ?? ((transaction: Transaction) => open({ transaction }));
@@ -95,6 +100,7 @@ export function TransactionList({
                     transaction={transaction}
                     onSelect={handleSelect}
                     showTime={showTime}
+                    savedTime={displayTimes?.get(transaction.id)}
                   />
                 </li>
               ))}
