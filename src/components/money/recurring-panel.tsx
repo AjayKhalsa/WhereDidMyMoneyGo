@@ -1,4 +1,7 @@
 "use client";
+import { CategoryIcon, categoryTone } from '@/components/ui/category-icon';
+import { BankIcon } from '@/components/ui/bank-icon';
+
 
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
@@ -225,6 +228,8 @@ function RecurringRow({
 }) {
   const money = useMoneyText();
   const { rule, nextDate, daysUntil, paidThisMonth } = status;
+  const {db}=useFinance();
+  const account=db?.accounts.find(a=>a.id===rule.accountId);
   const drift = priceDrift(status);
 
   const sublabel = !rule.isActive
@@ -244,11 +249,12 @@ function RecurringRow({
             : `Due ${formatDayMonth(nextDate)}`;
 
   return (
-    <div className="flex items-center gap-2 rounded-xl px-3 py-2.5 transition-colors duration-150 hover:bg-surface-hover">
+    <div className="flex flex-wrap items-center gap-3 rounded-xl px-3 py-3 transition-colors duration-150 hover:bg-surface-hover">
+      <span className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${categoryTone(rule.categoryId)}`}><CategoryIcon id={rule.categoryId}/>{account&&<BankIcon account={account} className="absolute -bottom-1 -right-1 h-4 w-4 ring-2 ring-canvas"/>}</span>
       <button
         type="button"
         onClick={onEdit}
-        className="min-w-0 flex-1 text-left"
+        className="min-h-11 min-w-[100px] flex-1 text-left"
       >
         <span className="block truncate text-[14.5px] font-medium text-ink">
           {rule.description}
@@ -259,7 +265,7 @@ function RecurringRow({
         </span>
       </button>
 
-      <div className="flex shrink-0 items-center gap-3">
+      <div className="ml-auto flex shrink-0 items-center gap-2">
         {(status.paidCount>0||status.possiblePayments.length>0||lastRecordedDate)&&(
           <Button size="sm" variant="quiet" onClick={onInspect} aria-label="View recorded payments" className="h-11 px-2 text-[12px]">
             <Check className="h-3 w-3" strokeWidth={2.5} />

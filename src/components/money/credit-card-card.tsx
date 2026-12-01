@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CreditCard as CreditCardIcon } from "lucide-react";
+import { BankIcon } from "@/components/ui/bank-icon";
 import { formatDayMonth } from "@/lib/domain/dates";
 import { useMoneyText } from "@/lib/hooks/use-privacy";
 import { parseAmountInput } from "@/lib/domain/money";
@@ -57,10 +57,7 @@ export function CreditCardCard({
       <Card className="visual-card card-surface">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2">
-            <CreditCardIcon
-              className="h-8 w-8 rounded-lg bg-violet-100 p-1.5 text-violet-700"
-              strokeWidth={1.75}
-            />
+            <BankIcon account={summary.account} className="h-9 w-9"/>
             <span className="text-[13px] font-medium text-ink-secondary">
               {summary.account.name}
             </span>

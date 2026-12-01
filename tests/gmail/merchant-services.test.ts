@@ -18,8 +18,12 @@ test('pharmacy and personal care use existing specific categories',()=>{
  assert.equal(suggestCategory(alert('Netmeds'),[rule],categories).categoryId,'essentials');
 });
 test('explicit subscription services are recognised without assuming a generic platform charge',()=>{
- for(const merchant of ['Netflix','Spotify','Apple Music','YouTube Premium','iCloud','Google One','Dropbox','Microsoft 365','Adobe','Xbox Game Pass','PlayStation Plus','Apple Arcade','YouTube Music']) {
-  assert.equal(suggestCategory(alert(merchant),[],categories).categoryId,'bills.subscription',merchant);
+ for(const [merchants,expected] of [
+  [['Netflix','Spotify','Apple Music','YouTube Premium','YouTube Music'],'entertainment.ott'],
+  [['iCloud','Google One','Dropbox','Microsoft 365','Adobe'],'bills.software'],
+  [['Xbox Game Pass','PlayStation Plus','Apple Arcade','Amazon Prime Membership'],'bills.subscription'],
+ ] as const) for(const merchant of merchants) {
+  assert.equal(suggestCategory(alert(merchant),[],categories).categoryId,expected,merchant);
  }
  for(const merchant of ['Apple','Google','Amazon','Xbox'])assert.notEqual(suggestCategory(alert(merchant),[],categories).categoryId,'bills.subscription',merchant);
 });

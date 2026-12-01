@@ -12,4 +12,8 @@ export const CATEGORY_ADDITIONS = [
   {id:'education.courses', parentId:'education', name:'Courses'},
   {id:'education.books', parentId:'education', name:'Books'},
   {id:'health.tests', parentId:'health', name:'Medical tests'},
+  {id:'bills.software', parentId:'bills', name:'Apps & Software'},
+  {id:'bills.professional', parentId:'bills', name:'Professional Services'},
+  {id:'bills.bank-fees', parentId:'bills', name:'Bank Fees'},
+  {id:'bills.interest', parentId:'bills', name:'Interest Charges'},
 ] as const;

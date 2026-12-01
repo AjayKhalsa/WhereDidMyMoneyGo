@@ -1,5 +1,6 @@
 "use client";
 
+import { BankIcon } from "@/components/ui/bank-icon";
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { useMoneyText } from "@/lib/hooks/use-privacy";
@@ -82,6 +83,7 @@ export function AccountsPanel() {
             <MoneyRow
               key={account.id}
               label={account.name}
+              icon={<BankIcon account={account} className="h-9 w-9"/>}
               sublabel={
                 isInvestment
                   ? "Investment transfers"
