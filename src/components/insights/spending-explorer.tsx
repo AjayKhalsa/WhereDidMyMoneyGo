@@ -250,7 +250,7 @@ export function SpendingExplorer() {
         open={Boolean(detail && detail.month === month)}
         onClose={() => setDetail(null)}
         title={detail?.title}
-        description="Outgoing minus recorded credits and refunds. Tap a transaction to edit it."
+        description="Outgoing minus recorded credits and refunds. Tap a transaction for details."
         size="lg"
       >
         <TransactionList
