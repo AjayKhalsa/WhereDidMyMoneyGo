@@ -1,4 +1,5 @@
 "use client";
+import { WealthOverview, WealthCoverage } from "@/components/money/wealth-overview";
 import { useState } from 'react';
 import { ArrowUpRight, ChevronDown, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
@@ -12,6 +13,7 @@ export function FinancialScoreCard() {
   const { score } = useFinance();
   const prose = useMaskedProse();
   const narrative=useInsightNarrative('score');
+  const [view,setView] = useState<'health'|'wealth'|'coverage'>('health');
   const [expanded,setExpanded] = useState(false);
   const active=score.factors.filter(f=>f.score!==null);
   const weakest=[...active].sort((a,b)=>(100-b.score!)*b.weight-(100-a.score!)*a.weight)[0];
@@ -26,6 +28,11 @@ export function FinancialScoreCard() {
         {score.caveats.map(c=><p key={c}>{c}</p>)}
       </InfoButton>
     </div>
+    <div className="my-4 grid grid-cols-3 gap-1 rounded-xl bg-surface-sunken p-1" role="group" aria-label="Financial picture views">{(['health','wealth','coverage'] as const).map(id=><button key={id} type="button" aria-pressed={view===id} onClick={()=>setView(id)} className={`min-h-11 rounded-lg text-sm font-medium ${view===id?'bg-surface text-ink shadow-sm':'text-ink-secondary'}`}>{id==='health'?'Cash flow':id==='wealth'?'Wealth':'Coverage'}</button>)}</div>
+    {view==='wealth'&&<WealthOverview compact/>}
+    {view==='coverage'&&<WealthCoverage/>}
+    {view==='health'&&<>
+    <p className="text-xs text-ink-tertiary">Cash-flow health · see Wealth and Coverage for what this score leaves out</p>
     <div className="mt-4 flex items-center gap-4 sm:gap-6">
       {score.score===null?<div className="flex h-28 w-28 shrink-0 items-center justify-center rounded-full border-[7px] border-line text-3xl text-ink-tertiary" aria-label="Score not available">—</div>:<ScoreDial score={score.score} size={112}/>}
       <div className="min-w-0">
@@ -40,5 +47,6 @@ export function FinancialScoreCard() {
     {score.score!==null&&weakest&&weakest.score!<80&&<p className="mt-4 rounded-xl bg-surface-sunken p-3 text-xs leading-relaxed"><span className="font-semibold">Next move · </span>{weakest.action}</p>}
     <button type="button" onClick={()=>setExpanded(v=>!v)} aria-expanded={expanded} className="mt-2 flex min-h-11 items-center gap-1 text-sm font-medium">{expanded?'Hide calculation':'See calculation & coverage'}<ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform motion-reduce:transition-none ${expanded?'rotate-180':''}`}/></button>
     {expanded&&<div className="space-y-4 border-t border-line pt-4"><p className="text-xs text-ink-secondary">{score.coverage}</p>{score.score!==null&&narrative&&<p className="text-sm leading-relaxed text-ink-secondary">{prose(narrative.interpretation)}</p>}{score.factors.map(f=><div key={f.id}><div className="flex justify-between gap-2 text-sm"><span className="font-medium">{f.label}</span><span className="text-ink-secondary">{Math.round(f.weight*100)}% weight</span></div><p className="mt-1 text-xs leading-relaxed text-ink-secondary">{prose(f.detail)}</p></div>)}{score.caveats.map(c=><p key={c} className="text-xs text-ink-tertiary">{c}</p>)}<Link href="/settings#gmail" className="inline-flex min-h-11 items-center gap-1 text-sm underline">Review data & sync<ArrowUpRight className="h-4 w-4"/></Link></div>}
+    </>}
   </section>;
 }

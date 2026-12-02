@@ -2,7 +2,7 @@ import {reportingCycle} from './salary-cycle';
 import { investmentTarget } from "@/lib/domain/investment-targets";
 import { validCardStatement } from "@/lib/domain/card-statement";
 import { isSpendingActivity, isCategoryActivity, investmentMovement, netSpending, netCategoryOutflow, spendingAttribution } from "./spending";
-import { actualTransactionTime, transactionOccurredBy } from "@/lib/domain/transaction-time";
+import { actualTransactionTime, indiaNow, transactionOccurredBy } from "@/lib/domain/transaction-time";
 import { groupIdOf, UNCATEGORISED_ID } from "@/lib/domain/categories";
 import {
   addMonths,
@@ -916,8 +916,8 @@ export function netWorth(
   transactions = transactions.filter(t => transactionOccurredBy(t, now));
   const cash = liquidBalance(accounts, transactions);
   const portfolio = portfolioValue(investments, transactions, now);
-  const cardDebt = totalCommitted(accounts, transactions);
-  const cardCredit = accounts.filter((a) => a.isActive && a.type === "CREDIT_CARD")
+  const cardDebt = accounts.filter(a => a.type === "CREDIT_CARD").reduce((sum,a) => sum + creditCardOutstanding(transactions,a.id),0);
+  const cardCredit = accounts.filter((a) => a.type === "CREDIT_CARD")
     .reduce((sum, a) => sum + creditCardCreditBalance(transactions, a.id), 0);
   const netOwed = peopleBalances.reduce((acc, b) => acc + b.netAmount, 0);
   return cash + portfolio + netOwed + cardCredit - cardDebt;
@@ -1015,15 +1015,21 @@ export function valueInvestments(
     const withdrawals = transactions.filter((t) => t.type === "TRANSFER" &&
       t.investmentId === investment.id && t.accountId && t.toAccountId &&
       t.accountId !== t.toAccountId);
-    const stamp = investment.valuedAt ? new Date(investment.valuedAt) : null;
+    const stamp = investment.valuedAt ? new Date(/(?:Z|[+-]\d{2}:\d{2})$/.test(investment.valuedAt) ? investment.valuedAt : (investment.valuedAt.length === 10 ? investment.valuedAt + 'T00:00:00' : investment.valuedAt) + '+05:30') : null;
     const valuedAt = stamp && stamp <= now ? stamp : null;
 
+    const afterStamp = (t: Transaction) => {
+      if (!valuedAt) return false;
+      const clock = actualTransactionTime(t);
+      // Date-only activity on the valuation day is assumed included; no invented clock.
+      return clock ? new Date(clock + '+05:30') > valuedAt : t.date.slice(0,10) > indiaNow(valuedAt).slice(0,10);
+    };
     const value =
       investment.currentValue === undefined || valuedAt === null
         ? contributed - total(withdrawals)
         : investment.currentValue +
-          total(mine.filter((t) => new Date(t.date) > valuedAt)) -
-          total(withdrawals.filter((t) => new Date(t.date) > valuedAt));
+          total(mine.filter(afterStamp)) -
+          total(withdrawals.filter(afterStamp));
 
     return {
       investment,
