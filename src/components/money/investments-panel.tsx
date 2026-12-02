@@ -1,5 +1,7 @@
 "use client";
 
+import { valuationStamp } from "@/lib/engine/wealth";
+import { indiaNow } from "@/lib/domain/transaction-time";
 import { useState } from "react";
 import { useAddSheet } from "@/components/add/add-sheet-provider";
 import { monthTransactions } from "@/lib/engine/analytics";
@@ -32,18 +34,12 @@ import { AccountPicker } from "@/components/pickers/pickers";
 import { createId } from "@/lib/utils";
 import { MoneyRow } from "./disclosure-panel";
 
-/**
- * Investments (spec §20).
- *
- * Contributions come from your own transactions and are always exact. Value
- * cannot be — there is no price feed — so it is whatever you last typed in,
- * shown with how long ago that was. Gain is never entered, only derived
- * (`value − contributed`), so the two can't drift apart, and an investment
- * you've never valued simply reports its contributions.
- */
+/** Recorded contributions and dated values. Returns require a complete cost basis,
+ * which older imported holdings do not necessarily have. */
 
 const KINDS: { value: InvestmentKind; label: string }[] = [
   { value: "MUTUAL_FUND", label: "Mutual fund" },
+  { value: "EPF", label: "EPF / Employee PF" },
   { value: "PPF", label: "PPF" },
   { value: "FD", label: "Fixed deposit" },
   { value: "STOCKS", label: "Stocks" },
@@ -80,7 +76,6 @@ export function InvestmentsPanel() {
   const totalContributed = valuations
     .filter((v) => v.investment.isActive)
     .reduce((acc, v) => acc + v.contributed, 0);
-  const totalGain = valuations.filter(v => v.investment.isActive).reduce((sum, v) => sum + v.gain, 0);
 
   const unlinked = monthTransactions(db?.transactions ?? [], month, cycleStartDay).filter(t=>t.type==="INVESTMENT"&&!t.investmentId);
   const rate = totals.income > 0 ? totals.investmentContributions / totals.income * 100 : 0;
@@ -98,8 +93,7 @@ export function InvestmentsPanel() {
             (v) => v.investment.id === investment.id,
           );
           const contributed = valuation?.contributed ?? 0;
-          const gain = valuation?.gain ?? 0;
-          const valued = valuation?.valuedAt !== null;
+          const valued = Boolean(valuation?.valuedAt);
           return (
             <MoneyRow
               key={investment.id}
@@ -107,7 +101,7 @@ export function InvestmentsPanel() {
               wrapSublabel
               sublabel={
                 `${money(recorded)} recorded · ${money(planned)} target · ${money(Math.max(0,planned-recorded))} reserved. ` + (hasCycleTarget(investment, month) ? `This cycle only; usual ${money(investment.monthlyContribution)}. ` : '') + (valued
-                  ? `${money(contributed)} in · ${gain >= 0 ? "+" : "−"}${money(Math.abs(gain))} ${gain >= 0 ? "gain" : "loss"}`
+                  ? `Value dated ${valuation!.valuedAt!.toLocaleDateString("en-IN", {timeZone:"Asia/Kolkata"})}`
                   : "Value not set")
               }
               onClick={() => setEditing(investment)}
@@ -115,13 +109,6 @@ export function InvestmentsPanel() {
                 <Amount
                   value={valuation?.value ?? contributed}
                   size="sm"
-                  className={
-                    valued && gain > 0
-                      ? "text-positive"
-                      : valued && gain < 0
-                        ? "text-warning"
-                        : undefined
-                  }
                 />
               }
             />
@@ -139,13 +126,7 @@ export function InvestmentsPanel() {
           </div>
           <p className="mt-1.5 text-[12.5px] text-ink-tertiary">
             {money(totalContributed)} contributed
-            {totalGain !== 0 && (
-              <>
-                {" "}· {totalGain > 0 ? "up" : "down"}{" "}
-                {money(Math.abs(totalGain))}
-              </>
-            )}
-            . Anything you haven&rsquo;t valued counts at what you put in.
+            . Returns need complete contribution history; older holdings may predate this ledger.
           </p>
         </div>
       )}
@@ -202,14 +183,15 @@ export function InvestmentsPanel() {
         Contributions count as investments, not expenses.
       </p>
 
-      <InvestmentSheet
+      {(editing || creating) && <InvestmentSheet
+        key={editing?.id ?? "new"}
         investment={editing}
         open={Boolean(editing) || creating}
         onClose={() => {
           setEditing(null);
           setCreating(false);
         }}
-      />
+      />}
       <ContributionSheet
         investment={contributing}
         onClose={() => setContributing(null)}
@@ -242,9 +224,18 @@ function InvestmentSheet({
       : "",
   );
 
+  const today = indiaNow().slice(0,10);
+  const initialDate = investment?.valuedAt ? indiaNow(new Date(investment.valuedAt)).slice(0,10) : today;
+  const [valueDate, setValueDate] = useState(initialDate);
+  const [valueTouched, setValueTouched] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [lastId, setLastId] = useState(investment?.id);
   if (investment?.id !== lastId) {
     setLastId(investment?.id);
+    setValueDate(initialDate);
+    setValueTouched(false);
+    setSaveError(null);
     setName(investment?.name ?? "");
     setKind(investment?.kind ?? "MUTUAL_FUND");
     setMonthly(investment ? String(investment.monthlyContribution / 100) : "");
@@ -259,10 +250,14 @@ function InvestmentSheet({
   // saving an unrelated edit (a rename) would silently make a months-old
   // valuation look freshly checked.
   const enteredWorth = parseAmountInput(worth);
-  const worthChanged = enteredWorth !== null && enteredWorth !== investment?.currentValue;
+  const worthChanged = enteredWorth !== null && (valueTouched || enteredWorth !== investment?.currentValue || valueDate !== initialDate);
 
   async function handleSave() {
-    if (!name.trim()) return;
+    if (!name.trim() || saving) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+    if (worth.trim() && (enteredWorth === null || enteredWorth < 0)) throw new Error("Enter a valid non-negative value.");
     await saveInvestment({
       ...investment,
       id: investment?.id ?? createId("inv"),
@@ -273,11 +268,13 @@ function InvestmentSheet({
       createdAt: investment?.createdAt ?? new Date().toISOString(),
       currentValue: enteredWorth ?? investment?.currentValue,
       valuedAt: worthChanged
-        ? new Date().toISOString()
+        ? valuationStamp(valueDate)
         : investment?.valuedAt,
     });
     toast.show({ tone: "success", title: "Investment saved" });
     onClose();
+    } catch (error) { setSaveError(error instanceof Error ? error.message : "Could not save. Try again."); }
+    finally { setSaving(false); }
   }
 
   async function handleDelete() {
@@ -300,8 +297,8 @@ function InvestmentSheet({
               Delete
             </Button>
           )}
-          <Button variant="primary" block onClick={handleSave} disabled={!name.trim()}>
-            Save
+          <Button variant="primary" block onClick={handleSave} disabled={!name.trim() || saving}>
+            {saving ? "Saving…" : "Save"}
           </Button>
         </div>
       }
@@ -333,12 +330,16 @@ function InvestmentSheet({
           placeholder="30000"
         />
         <MoneyField
-          label="What's it worth now?"
+          label="Statement / current value"
           hint={valuedHint(investment)}
           value={worth}
-          onChange={(e) => setWorth(e.target.value)}
+          onChange={(e) => {setWorth(e.target.value); setValueTouched(true);}}
           placeholder="Leave blank to count it at what you put in"
         />
+        {worth.trim() && <TextField label="Value as of" type="date" max={today} value={valueDate} onChange={e=>{setValueDate(e.target.value);setValueTouched(true);}} hint="Past dates mean closing balance. Include that day's contributions in the value."/>}
+        {kind === 'EPF' && <p className="text-xs text-ink-secondary">Enter your EPF statement balance, including employee and employer EPF balances. Exclude EPS pension contributions. Payroll deductions are already outside take-home salary: leave the cash target at zero and do not record a second bank debit.</p>}
+        {saveError && <p role="alert" className="text-sm text-danger">{saveError}</p>}
+
       </div>
     </Sheet>
   );

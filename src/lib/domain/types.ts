@@ -227,6 +227,7 @@ export interface Goal {
 }
 
 export type InvestmentKind =
+  | "EPF"
   | "PPF"
   | "MUTUAL_FUND"
   | "FD"

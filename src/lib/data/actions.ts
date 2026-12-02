@@ -631,6 +631,8 @@ export async function deleteGoal(id: string): Promise<void> {
 }
 
 export async function saveInvestment(investment: Investment): Promise<void> {
+  if (investment.currentValue !== undefined && (!Number.isSafeInteger(investment.currentValue) || investment.currentValue < 0)) throw new Error("Enter a valid non-negative investment value.");
+  if (investment.valuedAt && (!Number.isFinite(new Date(investment.valuedAt).getTime()) || new Date(investment.valuedAt).getTime() > Date.now())) throw new Error("Valuation date cannot be invalid or in the future.");
   if (!Number.isSafeInteger(investment.monthlyContribution) || investment.monthlyContribution < 0 ||
       investment.cycleTargets != null && !validCycleTargets(investment.cycleTargets)) throw new Error("Enter valid investment targets.");
   await putRow("investments", investment);

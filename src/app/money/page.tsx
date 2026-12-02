@@ -1,5 +1,6 @@
 "use client";
 
+import { WealthOverview } from "@/components/money/wealth-overview";
 import {LinkedMoneyPanel} from "@/components/money/linked-money-panel";
 import { cycleInvestmentTotal } from "@/lib/domain/investment-targets";
 import { DataLoadError } from "@/components/layout/data-load-error";
@@ -21,7 +22,6 @@ import { IncomePanel } from "@/components/money/income-panel";
 import { InvestmentsPanel } from "@/components/money/investments-panel";
 import { PeoplePanel } from "@/components/money/people-panel";
 import { RecurringPanel } from "@/components/money/recurring-panel";
-import { Amount } from "@/components/ui/amount";
 import { Section, Skeleton } from "@/components/ui/primitives";
 import { pluralise } from "@/lib/utils";
 
@@ -39,7 +39,6 @@ import { pluralise } from "@/lib/utils";
  */
 
 export default function MoneyPage() {
-  const money = useMoneyText();
   const {
     status,
     error,
@@ -47,7 +46,6 @@ export default function MoneyPage() {
     safeToSpend,
     creditCards,
     peopleBalances,
-    netWorth,
     month,
     cycleStartDay,
   } = useFinance();
@@ -68,10 +66,6 @@ export default function MoneyPage() {
 
   if (status === "error") return <DataLoadError error={error} />;
 
-  const spendable = (db?.accounts ?? []).filter(
-    (a) => a.isActive && (a.type === "BANK" || a.type === "CASH"),
-  );
-
   const income = expectedMonthlyIncome(db?.incomeSources ?? []);
   const planned = cycleInvestmentTotal(db?.investments ?? [], month);
   const bills = monthlyRecurringTotal(db?.recurring ?? []);
@@ -87,34 +81,7 @@ export default function MoneyPage() {
         action={<MonthSwitcher />}
       />
 
-      {/*
-        Cash, card debt and net worth side by side — three distinct questions
-        that must never blend into one number: what's actually sitting in
-        the bank right now, what's owed against it, and what everything
-        (cash + investments + people) nets out to once debt is subtracted.
-      */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatBlock
-          label="Cash available"
-          value={safeToSpend.bankBalance}
-          detail={`Across ${spendable.length} ${pluralise(spendable.length, "account")}`}
-        />
-        <StatBlock
-          label="Owed on cards"
-          value={safeToSpend.cardOutstanding}
-          tone={safeToSpend.cardOutstanding > 0 ? "warning" : "neutral"}
-          detail={
-            safeToSpend.cardOutstanding > 0
-              ? `${money(safeToSpend.unencumberedCash)} is really yours`
-              : "Nothing outstanding"
-          }
-        />
-        <StatBlock
-          label="Estimated net worth"
-          value={netWorth}
-          detail="Includes card credit; investments use last recorded values"
-        />
-      </div>
+      <WealthOverview />
 
       <LinkedMoneyPanel />
       <PaymentCalendar />
@@ -157,6 +124,7 @@ export default function MoneyPage() {
 
         <DisclosurePanel
           title="Investments"
+          anchor="investments"
           summary={
             planned > 0 ? (
               <SummaryFigure value={planned} suffix="this cycle" />
@@ -214,39 +182,6 @@ export default function MoneyPage() {
           <PeoplePanel />
         </DisclosurePanel>
       </div>
-    </div>
-  );
-}
-
-function StatBlock({
-  label,
-  value,
-  detail,
-  tone = "neutral",
-}: {
-  label: string;
-  value: number;
-  detail: string;
-  tone?: "neutral" | "warning";
-}) {
-  return (
-    <div className="visual-card">
-      <p className="text-[13px] text-ink-secondary">{label}</p>
-      <div className="mt-1.5">
-        <Amount
-          value={value}
-          size="xl"
-          signed
-          className={
-            tone === "warning"
-              ? "text-warning"
-              : value < 0
-                ? "text-danger"
-                : undefined
-          }
-        />
-      </div>
-      <p className="mt-1.5 text-[12.5px] text-ink-tertiary">{detail}</p>
     </div>
   );
 }

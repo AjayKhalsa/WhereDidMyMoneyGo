@@ -55,7 +55,7 @@ function validateRow(collection: Collection, input: unknown) {
     if (!string(row.accountId) || !money(row.creditLimit) || row.creditLimit < 0 ||
         ![row.statementDay, row.dueDay].every((day) => money(day) && day >= 1 && day <= 31)) fail("Invalid card details.");
   } else if (collection === "investments") {
-    if (!string(row.name) || !["PPF", "MUTUAL_FUND", "FD", "STOCKS", "NPS", "GOLD", "OTHER"].includes(String(row.kind)) ||
+    if (!string(row.name) || !["EPF", "PPF", "MUTUAL_FUND", "FD", "STOCKS", "NPS", "GOLD", "OTHER"].includes(String(row.kind)) ||
         !money(row.monthlyContribution) || row.monthlyContribution < 0 || typeof row.isActive !== "boolean" || !date(row.createdAt)) fail("Invalid investment.");
     if (row.currentValue !== undefined && (!money(row.currentValue) || row.currentValue < 0)) fail("Invalid investment value.");
   } else {
