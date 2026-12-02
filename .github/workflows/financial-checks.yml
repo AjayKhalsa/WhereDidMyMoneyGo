@@ -50,6 +50,8 @@ jobs:
           tests/engine/spending-drivers.test.ts
           tests/engine/subscription-overview.test.ts
           tests/engine/money-visuals.test.ts
+          tests/engine/score.test.ts
+          tests/engine/integrated-insights.test.ts
           tests/notifications/rules.test.ts
       - name: Build production application
         run: npm run build

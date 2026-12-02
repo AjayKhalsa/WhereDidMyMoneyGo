@@ -23,7 +23,6 @@ import { contextLabel } from "@/lib/domain/contexts";
 import {
   addMonths,
   monthKey,
-  monthKeyToDate,
   type MonthKey,
 } from "@/lib/domain/dates";
 import type { Database, Paise } from "@/lib/domain/types";
@@ -44,7 +43,6 @@ import {
   monthTransactions,
   netWorth,
   spendByGroup,
-  spendingConsistency,
   spendByContext,
   summariseCreditCard,
   type BreakdownSlice,
@@ -217,36 +215,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       peopleBalances,
       now,
     )-moneyProjection.held;
-    // The same figure as it stood when the cycle opened, so the score can ask
-    // whether this cycle actually left you better off. Split balances are
-    // carried at today's values — the ledger keeps no history of when an IOU
-    // was raised — so the delta reflects cash, cards and portfolio, which is
-    // what moves within a cycle anyway.
-    const cycleStart = monthKeyToDate(month);
-    const netWorthAtCycleStart = netWorth(
-      db?.accounts ?? [],
-      transactions.filter((t) => new Date(t.date) < cycleStart),
-      db?.investments ?? [],
-      peopleBalances,
-      cycleStart,
-    )-projectMoneyLinks({transactions:db?.transactions??[],moneyLinks:db?.moneyLinks},new Date(cycleStart.getTime()-1)).held;
-
     const budget = db ? budgetPerformance(db, month, now, cycleStartDay) : null;
     const score = calculateFinancialScore({
-      budget: db?.profile.budgetPlans?.length ? budget ?? undefined : undefined,
-      transactions:personalTransactions,
-      accounts: db?.accounts ?? [],
-      creditCards: db?.creditCards ?? [],
-      goals: db?.goals ?? [],
-      month,
-      now,
-      cycleStartDay,
-      consistency: spendingConsistency(personalTransactions, month, now, cycleStartDay),
-      // One definition of "income" across the app — the same basis Safe to
-      // spend plans against.
-      incomeBasis: safeToSpend.incomeBasis,
-      netWorthNow: netWorthValue,
-      netWorthAtCycleStart,
+      transactions: db?.transactions ?? [], moneyLinks: db?.moneyLinks,
+      accounts: db?.accounts ?? [], creditCards: db?.creditCards ?? [],
+      month, now, cycleStartDay,
     });
 
     const groupBreakdown = spendByGroup(

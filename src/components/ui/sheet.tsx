@@ -19,7 +19,7 @@ import { IconButton } from "./primitives";
  */
 
 const FOCUSABLE =
-  'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
+  'a[href], button:not([disabled]), textarea, input, select, summary, [tabindex]:not([tabindex="-1"])';
 
 function useDialogBehaviour(
   open: boolean,
@@ -27,7 +27,14 @@ function useDialogBehaviour(
   ref: React.RefObject<HTMLDivElement | null>,
 ) {
   useEffect(() => {
-    if (!open) return;
+    const panel = ref.current;
+    if (!open || !panel) return;
+
+    panel.setAttribute("data-open-sheet", "");
+    const isTopSheet = () => {
+      const sheets = document.querySelectorAll("[data-open-sheet]");
+      return sheets[sheets.length - 1] === panel;
+    };
 
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const { overflow, paddingRight } = document.body.style;
@@ -37,6 +44,7 @@ function useDialogBehaviour(
     if (scrollbar > 0) document.body.style.paddingRight = `${scrollbar}px`;
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!isTopSheet()) return;
       if (event.key === "Escape") {
         event.stopPropagation();
         onClose();
@@ -59,6 +67,7 @@ function useDialogBehaviour(
     document.addEventListener("keydown", onKeyDown);
     // Let the entry animation start before stealing focus.
     const focusTimer = window.setTimeout(() => {
+      if (!isTopSheet()) return;
       const target = ref.current?.querySelector<HTMLElement>(
         "[data-autofocus]",
       );
@@ -66,6 +75,7 @@ function useDialogBehaviour(
     }, 60);
 
     return () => {
+      panel.removeAttribute("data-open-sheet");
       document.removeEventListener("keydown", onKeyDown);
       window.clearTimeout(focusTimer);
       document.body.style.overflow = overflow;
