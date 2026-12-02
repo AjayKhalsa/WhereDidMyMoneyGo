@@ -46,6 +46,7 @@ export default function InsightsPage() {
   return <div className="space-y-6">
     <PageHeader title="Insights" description="Understand your spending and your next move." action={<div className="flex items-center gap-1"><InsightsSource/><InfoButton title="Data quality"><DataQualityCard/></InfoButton><MonthSwitcher/></div>}/>
     <SegmentedControl label="Insight views" value={view} onChange={setView} options={VIEWS.map(({ id, label, icon: Icon }) => ({value: id, label: <><Icon aria-hidden="true" className="h-4 w-4" strokeWidth={1.75}/>{label}</>}))}/>
+    {view === 'overview' && <FinancialScoreCard/>}
     {view === 'overview' && <BudgetSummary/>}
     {empty ? <EmptyState icon={<Lightbulb className="h-5 w-5"/>} title="Your patterns start here" description="Record some spending to see your daily chart, merchants and payment mix."/> : <>
       {view === 'overview' && <div className="space-y-6 chart-reveal">
@@ -54,7 +55,7 @@ export default function InsightsPage() {
         <SpendingCalendar/>
       </div>}
       {view === 'explore' && <div className="space-y-6 chart-reveal"><div className="grid items-start gap-5 xl:grid-cols-2"><CashFlowSankey key={month}/><IncomeSpendingHistory key={month}/></div><Section title="Follow the money"><SpendingExplorer/></Section><Section title="Quick answers"><LensAnswers/></Section></div>}
-      {view === 'tools' && <div className="space-y-6 chart-reveal"><Section title="Can I afford it?"><AffordabilityCheck/></Section><LazyDetails className="visual-card" summary="Financial score"><FinancialScoreCard/></LazyDetails><LazyDetails className="visual-card" summary="Cycle totals"><MonthlyRecap/></LazyDetails></div>}
+      {view === 'tools' && <div className="space-y-6 chart-reveal"><Section title="Can I afford it?"><AffordabilityCheck/></Section><LazyDetails className="visual-card" summary="Cycle totals"><MonthlyRecap/></LazyDetails></div>}
     </>}
     {active && <InsightDetailSheet insight={active} onClose={() => setActiveId(null)}/>}
   </div>;

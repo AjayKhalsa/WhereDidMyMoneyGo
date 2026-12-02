@@ -5,10 +5,8 @@ import {LENSES} from '@/lib/domain/lenses';
 import {monthKeyToDate,previousMonths,toDateInputValue} from '@/lib/domain/dates';
 import {projectMoneyLinks} from '@/lib/engine/money-links';
 import {budgetPerformance} from '@/lib/engine/budgets';
-import {calculateSafeToSpend} from '@/lib/engine/safe-to-spend';
 import {generateInsights,calculateFinancialScore,type Insight,type FinancialScore} from '@/lib/engine/insights';
-import {monthTransactions,monthTotals,lensTotals,netWorth,spendingConsistency} from '@/lib/engine/analytics';
-import {personBalances} from '@/lib/engine/splits';
+import {monthTransactions,monthTotals,lensTotals} from '@/lib/engine/analytics';
 import {spendingDrivers} from '@/lib/engine/spending-drivers';
 import {explainSpending} from '@/lib/engine/spending-explanation';
 import {buildAIFacts,type AIContext,type AIFact,type AIResult} from './facts';
@@ -45,15 +43,11 @@ export function buildIntegratedContext(db:Database,month:string,now:Date,cycleSt
  target('budget','Explain budget pressure and realistic choices; forecast is an estimate, not a commitment',[budgetId,...context.facts.filter(f=>f.id.startsWith('budget_bucket_')).map(f=>f.id)]);
  target('recap','Connect income, consumption, investments and refunds; do not equate contributions with spending',context.facts.filter(f=>['spending','comparison','income','contributions','withdrawals',budgetId].includes(f.id)).map(f=>f.id));
  target('affordability','Explain budget trade-offs alongside the app-calculated verdict. The proposed purchase is unknown: never approve it, reject it or claim available cash.',[budgetId,'spending',...context.facts.filter(f=>f.id==='contributions').map(f=>f.id)]);
- const scores=derived?.score??(()=>{
-  const safe=calculateSafeToSpend({transactions:db.transactions,moneyLinks:db.moneyLinks,accounts:db.accounts,incomeSources:db.incomeSources,investments:db.investments,recurring:db.recurring,goals:db.goals,month,now,cycleStartDay});
-  const people=personBalances(db.people,db.splits),start=monthKeyToDate(month);
-  const current=netWorth(db.accounts,db.transactions,db.investments,people,now)-projectMoneyLinks({transactions:db.transactions,moneyLinks:db.moneyLinks},now).held;
-  const earlier=netWorth(db.accounts,db.transactions.filter(t=>new Date(t.date)<start),db.investments,people,start)-projectMoneyLinks({transactions:db.transactions,moneyLinks:db.moneyLinks},new Date(start.getTime()-1)).held;
-  return calculateFinancialScore({budget:db.profile.budgetPlans?.length?budget:undefined,transactions:personal,accounts:db.accounts,creditCards:db.creditCards,goals:db.goals,month,now,cycleStartDay,consistency:spendingConsistency(personal,month,now,cycleStartDay),incomeBasis:safe.incomeBasis,netWorthNow:current,netWorthAtCycleStart:earlier});
- })();
- const scoreId=add('score_factors','App-calculated financial score and weighted factors; explain the score, not creditworthiness',[metric('Overall score',scores.score,'count'),...scores.factors.map(f=>metric(f.id,f.score,'count'))]);
- target('score','Explain the strongest app score factors without judging personality',[scoreId,budgetId,'spending',...context.facts.filter(f=>f.id==='contributions').map(f=>f.id)]);
+ const scores=derived?.score??calculateFinancialScore({transactions:db.transactions,moneyLinks:db.moneyLinks,accounts:db.accounts,creditCards:db.creditCards,month,now,cycleStartDay});
+ if(scores.score!==null){
+  const scoreId=add('score_factors',`App score v2; ${scores.status}; ${scores.coverage}. Not a credit score or verified statement coverage.`,[metric('Overall score',scores.score,'count'),...scores.factors.filter(f=>f.score!==null).map(f=>metric(f.id,f.score!,'count'))]);
+  target('score','Explain only measured factors: retained income, cash buffer and overdue payments. Optional budgets, goals and daily consistency are not score factors.',[scoreId,'spending']);
+ }
  lensTotals(rows,LENSES,personal).filter(l=>l.count>0).forEach((l,i)=>{
   const id=add(`lens_fact_${i}`,`Recorded cross-category view: ${l.lens.label}`,[metric('Net spending',l.amount),metric('Purchases',l.count,'count')],l.transactions);
   target(`lens:${l.lens.id}`,'Explain the selected spending view without inferring relationships or intent',[id]);

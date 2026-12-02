@@ -2,13 +2,14 @@
 import { useFinance } from "@/lib/hooks/use-finance";
 import { netSpending, netCategoryOutflow } from "@/lib/engine/spending";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { Receipt } from "lucide-react";
 import { formatRelativeDay } from "@/lib/domain/dates";
 import { compareTransactionTime, type TransactionSortOrder, type DisplayTime } from "@/lib/domain/transaction-time";
 import { useMoneyText } from "@/lib/hooks/use-privacy";
 import type { Transaction } from "@/lib/domain/types";
-import { useAddSheet } from "@/components/add/add-sheet-provider";
+const TransactionDetailSheet = dynamic(() => import("./transaction-detail-sheet").then(m => m.TransactionDetailSheet), {ssr:false});
 import { EmptyState } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { TransactionRow } from "./transaction-row";
@@ -46,7 +47,7 @@ export function TransactionList({
 }) {
   const { personalTransactions, transactionIndex: index } = useFinance();
   const money = useMoneyText();
-  const { open } = useAddSheet();
+  const [selectedId,setSelectedId]=useState<string|null>(null);
 
   const groups = useMemo(() => {
     const map = new Map<string, Transaction[]>();
@@ -61,7 +62,7 @@ export function TransactionList({
   }, [transactions, sortOrder, displayTimes]);
 
   const handleSelect =
-    onSelect ?? ((transaction: Transaction) => open({ transaction }));
+    onSelect ?? ((transaction: Transaction) => setSelectedId(transaction.id));
 
   if (transactions.length === 0) {
     return (
@@ -75,6 +76,7 @@ export function TransactionList({
 
   return (
     <div className={cn("min-w-0 space-y-5", className)}>
+      {selectedId&&<TransactionDetailSheet id={selectedId} savedTime={displayTimes?.get(selectedId)} onClose={()=>setSelectedId(null)}/>}
       {groups.map(([key, rows]) => {
         // Only expenses contribute to the day's spend — a salary landing on
         // the 1st must not read as a ₹1,52,660 day.

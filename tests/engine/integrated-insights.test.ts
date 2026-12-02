@@ -34,7 +34,8 @@ test('integrated facts use personal spending, effective investment targets and e
  assert.equal(context.facts.find(f=>f.id==='budget_plan')!.metrics.find(m=>m.label==='Investment target')!.value,rs(10000));
  assert.equal(context.facts.find(f=>f.id==='contributions')!.metrics[0]!.value,rs(10000));
  assert.equal(context.facts.find(f=>f.id.startsWith('history_')&&f.transactionIds.includes('old'))!.transactionIds.includes('later'),false);
- for(const key of ['budget','spending','recap','score','affordability'])assert.ok(context.targets!.some(t=>t.key===key));
+ for(const key of ['budget','spending','recap','affordability'])assert.ok(context.targets!.some(t=>t.key===key));
+ assert.equal(context.targets!.some(t=>t.key==='score'),false,'Insufficient history must not be handed to AI as a real score');
  assert.equal(JSON.stringify(db),before,'Analysis cannot mutate the financial database');
 });
 
@@ -69,4 +70,15 @@ test('fallback is immediate and AI cannot change critical tone, money, or suppor
  assert.equal(enhanced[0]!.tone,'alert');assert.equal(enhanced[0]!.amount,rs(1000));assert.equal(enhanced[0]!.transactions,patterns[0]!.transactions);assert.equal(enhanced[0]!.title,prose.heading);
  assert.equal(applyInsightNarratives(patterns,{...result,snapshot:'stale'},context,db.transactions),patterns);
  assert.equal(enhanced[1]!.kind,'analysis');assert.ok(enhanced[1]!.evidence?.length);
+});
+
+
+test('score narratives only receive measured v2 factors and the provisional evidence label',()=>{
+ const db=fixture();db.transactions.push(income({accountId:'bank',amount:rs(100000),date:'2026-10-24'}));
+ const context=buildIntegratedContext(db,month,now,24);
+ assert.ok(context.targets!.some(t=>t.key==='score'));
+ const fact=context.facts.find(f=>f.id==='score_factors')!;
+ assert.match(fact.title,/v2; provisional/);
+ assert.ok(fact.metrics.every(m=>Number.isFinite(m.value)));
+ assert.equal(fact.metrics.some(m=>['budget','goals','consistency','net-worth'].includes(m.label)),false);
 });
