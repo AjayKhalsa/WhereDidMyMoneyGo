@@ -13,6 +13,23 @@ test('current HSBC bank.in sender parses the transaction, not available limit or
  assert.equal(parseAlert('HSBC <hsbc@untrusted.example>','Credit Card Transaction Alert',body),null);
 });
 
+test('rotated bank senders are covered only under issuer domains and with aligned authentication', () => {
+ const body = 'Your HSBC Credit Card xx1234 was used for a transaction of INR 319.93 at EXAMPLE CAFE on 19/09/26.';
+ const sender = 'HSBC <alert-2026@notifications.hsbc.bank.in>';
+ const header = (from: string, aligned: string) => ({ headers: [
+  { name: 'From', value: from },
+  { name: 'Authentication-Results', value: `mx.google.com; dmarc=pass header.from=${aligned}` },
+ ] });
+ assert.match(financialSendersQuery(), /from:hsbc\.bank\.in\b/);
+ assert.equal(parseAlert(sender, 'Credit Card Transaction Alert', body)?.amount, 31993);
+ assert(authenticatedSender(header(sender, 'hsbc.bank.in')));
+ assert.equal(authenticatedSender(header(sender, 'bank.in')), false);
+ for (const lookalike of ['alert@hsbc.bank.in.other.example', 'alert@fakehsbc.bank.in']) {
+  assert.equal(parseAlert(lookalike, 'Credit Card Transaction Alert', body), null);
+  assert.equal(authenticatedSender(header(lookalike, lookalike.split('@')[1]!)), false);
+ }
+});
+
 test('older HSBC purchase template supplies its actual transaction time and skips login notices',()=>{
  const body='Dear Customer, We write to confirm that your Credit card no ending with 1234,has been used for INR&nbsp;456.70 for payment to EXAMPLE STORE on 20 Jul 2026 at 13:04. If you want to report this as a fraud transaction and block your card, call your bank.';
  const a=parseAlert('HSBC India <hsbc@mail.hsbc.co.in>','You have used your HSBC Credit Card ending with 1234 for a purchase transaction',body);

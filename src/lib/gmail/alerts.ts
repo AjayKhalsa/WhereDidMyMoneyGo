@@ -14,10 +14,30 @@ export const BANK_SENDERS: Record<string, string> = {
   "protect@cred.club": "CRED",
 };
 export const INVESTMENT_SENDERS = ["noreply@groww.in", "mfservice@kfintech.com"];
+const BANK_DOMAINS: Record<string, string> = {
+  "hdfcbank.bank.in": "HDFC", "hdfcbank.net": "HDFC", "hdfcbank.com": "HDFC",
+  "icici.bank.in": "ICICI", "icicibank.com": "ICICI",
+  "axis.bank.in": "Axis", "axisbank.com": "Axis",
+  "hsbc.bank.in": "HSBC", "hsbc.co.in": "HSBC",
+};
+
+function bankForSender(address: string): string | undefined {
+  if (Object.hasOwn(BANK_SENDERS, address)) return BANK_SENDERS[address];
+  const match = /^[^@\s]+@([a-z0-9.-]+)$/.exec(address);
+  const domain = match?.[1];
+  if (!domain) return;
+  return Object.entries(BANK_DOMAINS).find(([root]) => domain === root || domain.endsWith(`.${root}`))?.[1];
+}
+
 // Bump only when review receipts need another deterministic parsing attempt.
-export const ALERT_PARSER_VERSION = 6;
+export const ALERT_PARSER_VERSION = 7;
 export function financialSendersQuery(): string {
-  return `(${Object.keys(BANK_SENDERS).filter(sender => sender !== 'protect@cred.club').map(sender => `from:${sender}`).join(' OR ')} OR (from:protect@cred.club subject:"your credit card bill payment was successful") OR (from:noreply@groww.in (subject:"SIP: Units allocated" OR subject:"SIP: Instalment due")) OR (from:mfservice@kfintech.com subject:"Purchase Confirmation"))`;
+  const known = Object.keys(BANK_SENDERS).filter(sender => sender !== 'protect@cred.club').map(sender => `from:${sender}`);
+  const domains = Object.keys(BANK_DOMAINS).map(domain => `from:${domain}`).join(' OR ');
+  const activity = ['transaction', 'payment', 'purchase', 'refund', 'reversal', 'cashback', 'credits', 'credited', 'debited', 'spent', 'withdrawal', 'deposit', 'repayment'].map(word => `subject:${word}`);
+  activity.push('"has been credited"', '"has been debited"', '"was used for a transaction"', '"we have received credits"');
+  const domainAlerts = `((${domains}) (${activity.join(' OR ')}))`;
+  return `(${[...known, domainAlerts, '(from:protect@cred.club subject:"your credit card bill payment was successful")', '(from:noreply@groww.in (subject:"SIP: Units allocated" OR subject:"SIP: Instalment due"))', '(from:mfservice@kfintech.com subject:"Purchase Confirmation")'].join(' OR ')})`;
 }
 export interface Alert extends Partial<AlertTime> {
   bank: string;
@@ -99,7 +119,7 @@ export function isSalaryAlert(alert: Alert): boolean {
 
 /** Exact known alert layouts only. No language model sees mailbox contents. */
 export function parseAlert(from: string, subject: string, text: string, receivedAt?: string | number): Alert | null {
-  let bank = BANK_SENDERS[senderAddress(from)];
+  let bank = bankForSender(senderAddress(from));
   if (!bank || /otp|one.time|statement|failed|declined|unsuccessful|scheduled|reminder|limit|ready for/i.test(subject)) return null;
   const body = plainText(text);
   let amount: string | undefined, tail: string | undefined, date: string | undefined, merchant: string | undefined;
@@ -207,10 +227,12 @@ export function automaticReason(alert: Alert, authenticated: boolean, startDate:
 
 export function authenticatedSender(part: MailPart): boolean {
   const address = senderAddress(header(part, "From"));
-  if (!BANK_SENDERS[address] && !INVESTMENT_SENDERS.includes(address)) return false;
+  const bank = bankForSender(address);
+  if (!bank && !INVESTMENT_SENDERS.includes(address)) return false;
   // Use Google's first Authentication-Results, not a body claim or ARC from the sender.
   const auth = part.headers?.find(h => h.name.toLowerCase() === "authentication-results")?.value ?? "";
   const domain = address.split("@")[1] ?? "";
   const aligned = /dmarc=pass\b[^;]*\bheader\.from=([\w.-]+)/i.exec(auth)?.[1]?.toLowerCase();
-  return /^mx\.google\.com;/i.test(auth.trim()) && !!aligned && (domain === aligned || domain.endsWith(`.${aligned}`));
+  if (!/^mx\.google\.com;/i.test(auth.trim()) || !aligned) return false;
+  return domain === aligned || (domain.endsWith(`.${aligned}`) && bankForSender(`alerts@${aligned}`) === bank);
 }

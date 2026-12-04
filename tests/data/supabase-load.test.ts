@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { SupabaseRepository } from "@/lib/data/supabase-adapter";
 import { accountBalance } from "@/lib/engine/analytics";
 
-function repository(failSecondPage = false) {
+function repository(failSecondPage = false, snapshot = false) {
   const transactions = Array.from({ length: 1251 }, (_, i) => ({
     id: `txn_${String(i).padStart(4, "0")}`, user_id: "test-user",
     type: i === 1250 ? "INCOME" : "EXPENSE", amount: i === 1250 ? 500000 : 100,
@@ -19,8 +19,17 @@ function repository(failSecondPage = false) {
     rules: [{ id: "rule", pattern: "my payee", category_id: "transport.auto" }],
   };
   const client = {
+    async rpc(name: string) {
+      assert.equal(name, 'financial_snapshot');
+      if (!snapshot) return { data: null, error: { code: 'PGRST202' } };
+      const empty = Object.fromEntries([
+        'credit_cards', 'categories', 'recurring', 'goals', 'income_sources', 'people', 'splits', 'money_links',
+      ].map(table => [table, []]));
+      return { data: { ...empty, ...rows, profile: {id: 'test-user'} }, error: null };
+    },
     auth: { getUser: async () => ({ data: { user: { id: "test-user" } }, error: null }) },
     from(table: string) {
+      assert.equal(snapshot, false, 'Snapshot must avoid per-table requests');
       const keys: string[] = [];
       const query = {
         select(_fields: string, options?: { count: string }) {
@@ -71,9 +80,22 @@ test("repository rejects a failed later page instead of returning partial financ
   await assert.rejects(repository(true).load(), /could not be loaded completely/);
 });
 
+test('single snapshot preserves the full ledger, derived balances and contexts', async () => {
+  const [snapshot, paged] = await Promise.all([repository(false, true).load(), repository().load()]);
+  assert.deepEqual(snapshot, paged);
+});
+
+test('a malformed snapshot fails closed instead of seeding or showing partial balances', async () => {
+  const repo = Object.assign(Object.create(SupabaseRepository.prototype), {client: {
+    rpc: async () => ({data: {profile: null, transactions: []}, error: null}),
+  }}) as SupabaseRepository;
+  await assert.rejects(repo.load(), /could not be loaded completely/);
+});
+
  test("authentication failure does not look like an empty unseeded ledger", async () => {
   const repo = Object.create(SupabaseRepository.prototype) as SupabaseRepository;
   Object.defineProperty(repo, "client", { value: {
+    rpc: async () => ({data: null, error: {code: 'PGRST202'}}),
     auth: { getUser: async () => ({ data: { user: null }, error: { message: "Expired session" } }) },
   } });
   await assert.rejects(repo.load(), /session could not be verified/);

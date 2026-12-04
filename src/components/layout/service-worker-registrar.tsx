@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useToast } from "@/components/ui/toast";
+import { useFinance } from "@/lib/hooks/use-finance";
 
 /**
  * Registers the service worker and, when a new version is waiting, offers to
@@ -14,13 +15,16 @@ import { useToast } from "@/components/ui/toast";
  */
 export function ServiceWorkerRegistrar() {
   const toast = useToast();
+  const { status } = useFinance();
+  const canRegister = status === "ready" || status === "error";
   // Guards against re-prompting when React re-runs the effect.
   const prompted = useRef(false);
 
   useEffect(() => {
-    if (!("serviceWorker" in navigator)) return;
-
+    if (!canRegister || !("serviceWorker" in navigator)) return;
+    let active = true;
     let registration: ServiceWorkerRegistration | undefined;
+    let installing: ServiceWorker | null = null;
 
     const promptToReload = (waiting: ServiceWorker) => {
       if (prompted.current) return;
@@ -40,43 +44,51 @@ export function ServiceWorkerRegistrar() {
 
     // The new worker takes over only once it has been asked to; reload then
     // so the page and the worker are the same version.
-    const onControllerChange = () => window.location.reload();
+    let controlled = !!navigator.serviceWorker.controller;
+    const onControllerChange = () => {
+      if (controlled) window.location.reload();
+      controlled = !!navigator.serviceWorker.controller;
+    };
     navigator.serviceWorker.addEventListener(
       "controllerchange",
       onControllerChange,
     );
 
-    void navigator.serviceWorker
-      .register("/sw.js", { scope: "/" })
+    const onInstallState = () => {
+      if (installing?.state === "installed" && navigator.serviceWorker.controller) promptToReload(installing);
+    };
+    const onUpdateFound = () => {
+      installing?.removeEventListener("statechange", onInstallState);
+      installing = registration?.installing ?? null;
+      installing?.addEventListener("statechange", onInstallState);
+    };
+    // The initial ledger can render before the worker starts precaching routes.
+    const timer = window.setTimeout(() => {
+      void navigator.serviceWorker.register("/sw.js", { scope: "/" })
       .then((reg) => {
+        if (!active) return;
         registration = reg;
         if (reg.waiting) promptToReload(reg.waiting);
-
-        reg.addEventListener("updatefound", () => {
-          const installing = reg.installing;
-          if (!installing) return;
-          installing.addEventListener("statechange", () => {
-            // "installed" with an existing controller means an update, not a
-            // first install — only then is there anything to reload into.
-            if (installing.state === "installed" && navigator.serviceWorker.controller) {
-              promptToReload(installing);
-            }
-          });
-        });
+        reg.addEventListener("updatefound", onUpdateFound);
+        onUpdateFound();
       })
       .catch(() => {
         // A failed registration costs the user nothing — the app still works,
         // it just won't open offline. Not worth a visible error.
       });
+    }, 500);
 
     return () => {
+      active = false;
+      window.clearTimeout(timer);
+      registration?.removeEventListener("updatefound", onUpdateFound);
+      installing?.removeEventListener("statechange", onInstallState);
       navigator.serviceWorker.removeEventListener(
         "controllerchange",
         onControllerChange,
       );
-      void registration;
     };
-  }, [toast]);
+  }, [canRegister, toast]);
 
   return null;
 }

@@ -88,6 +88,27 @@ function groupContexts(
   return map;
 }
 
+type Row = Record<string, unknown>;
+const SNAPSHOT_TABLES = [...Object.values(TABLE_NAMES), "transaction_contexts", "rule_contexts"];
+
+function hydrateSnapshot(profile: Row, rows: Record<string, Row[]>): Database {
+  const contextsByTxId = groupContexts(
+    rows.transaction_contexts as { transaction_id: string; type: string; value: string }[],
+    "transaction_id",
+  );
+  const contextsByRuleId = groupContexts(
+    rows.rule_contexts as { rule_id: string; type: string; value: string }[],
+    "rule_id",
+  );
+  const db = { profile: fromRow<UserProfile>(profile) } as Database;
+  for (const [collection, table] of Object.entries(TABLE_NAMES)) {
+    (db as unknown as Record<string, unknown>)[collection] = rows[table]!.map(row => fromRow(row));
+  }
+  for (const transaction of db.transactions) transaction.contexts = contextsByTxId.get(transaction.id) ?? [];
+  for (const rule of db.rules) rule.contexts = contextsByRuleId.get(rule.id) ?? [];
+  return db;
+}
+
 function wrap<T>(operation: string, work: () => Promise<T>): Promise<T> {
   return work().catch((cause) => {
     // A RepositoryError thrown deeper down (e.g. assertNoError inside a
@@ -181,105 +202,35 @@ export class SupabaseRepository implements Repository {
 
   async load(): Promise<Database | null> {
     return wrap("load", async () => {
-      const { data: userData, error: userError } = await this.client.auth.getUser();
-      if (userError || !userData.user) throw new RepositoryError("Your session could not be verified. Sign in again before loading financial data.", userError);
-      const userId = userData.user.id;
-
-      const [
-        profileRes,
-        accountsRes,
-        creditCardsRes,
-        categoriesRes,
-        transactionsRes,
-        transactionContextsRes,
-        recurringRes,
-        goalsRes,
-        investmentsRes,
-        incomeSourcesRes,
-        rulesRes,
-        ruleContextsRes,
-        peopleRes,
-        splitsRes,
-        moneyLinksRes,
-      ] = await Promise.all([
-        this.client.from("profiles").select("*").eq("id", userId).maybeSingle(),
-        this.loadCollection("accounts", userId),
-        this.loadCollection("credit_cards", userId),
-        this.loadCollection("categories", userId),
-        this.loadCollection("transactions", userId),
-        this.loadCollection("transaction_contexts", userId, ["transaction_id", "type", "value"]),
-        this.loadCollection("recurring", userId),
-        this.loadCollection("goals", userId),
-        this.loadCollection("investments", userId),
-        this.loadCollection("income_sources", userId),
-        this.loadCollection("rules", userId),
-        this.loadCollection("rule_contexts", userId, ["rule_id", "type", "value"]),
-        this.loadCollection("people", userId),
-        this.loadCollection("splits", userId),
-        this.loadCollection("money_links", userId),
-      ]);
-
-      for (const [name, res] of Object.entries({
-        profile: profileRes,
-        accounts: accountsRes,
-        creditCards: creditCardsRes,
-        categories: categoriesRes,
-        transactions: transactionsRes,
-        transactionContexts: transactionContextsRes,
-        recurring: recurringRes,
-        goals: goalsRes,
-        investments: investmentsRes,
-        incomeSources: incomeSourcesRes,
-        rules: rulesRes,
-        ruleContexts: ruleContextsRes,
-        people: peopleRes,
-        splits: splitsRes,
-        moneyLinks: moneyLinksRes,
-      })) {
-        assertNoError(`load:${name}`, res.error);
+      const { data, error } = await this.client.rpc("financial_snapshot");
+      if (error?.code === "PGRST202") return this.loadLegacy();
+      assertNoError("load:financial_snapshot", error);
+      if (!data || !SNAPSHOT_TABLES.every(table => Array.isArray(data[table])) ||
+          (data.profile === null ? SNAPSHOT_TABLES.some(table => data[table].length > 0) : typeof data.profile?.id !== "string")) {
+        throw new RepositoryError("Financial data could not be loaded completely. Retry before using balances.");
       }
-
-      // No profile row yet means this authenticated user has never been
-      // seeded — same "never seeded" contract LocalRepository uses, so
-      // initStore() seeds an empty database and writes it back.
-      if (!profileRes.data) return null;
-
-      const contextsByTxId = groupContexts(
-        (transactionContextsRes.data ?? []) as { transaction_id: string; type: string; value: string }[],
-        "transaction_id",
-      );
-      const contextsByRuleId = groupContexts(
-        (ruleContextsRes.data ?? []) as { rule_id: string; type: string; value: string }[],
-        "rule_id",
-      );
-
-      const transactions = (transactionsRes.data ?? []).map((row) => {
-        const t = fromRow<Database["transactions"][number]>(row);
-        t.contexts = contextsByTxId.get(t.id) ?? [];
-        return t;
-      });
-      const rules = (rulesRes.data ?? []).map((row) => {
-        const r = fromRow<Database["rules"][number]>(row);
-        r.contexts = contextsByRuleId.get(r.id) ?? [];
-        return r;
-      });
-
-      return {
-        moneyLinks: (moneyLinksRes.data ?? []).map(r=>fromRow<MoneyLink>(r)),
-        profile: fromRow<UserProfile>(profileRes.data),
-        accounts: (accountsRes.data ?? []).map((r) => fromRow(r)),
-        creditCards: (creditCardsRes.data ?? []).map((r) => fromRow(r)),
-        categories: (categoriesRes.data ?? []).map((r) => fromRow(r)),
-        transactions,
-        recurring: (recurringRes.data ?? []).map((r) => fromRow(r)),
-        goals: (goalsRes.data ?? []).map((r) => fromRow(r)),
-        investments: (investmentsRes.data ?? []).map((r) => fromRow(r)),
-        incomeSources: (incomeSourcesRes.data ?? []).map((r) => fromRow(r)),
-        rules,
-        people: (peopleRes.data ?? []).map((r) => fromRow(r)),
-        splits: (splitsRes.data ?? []).map((r) => fromRow(r)),
-      } as Database;
+      return data.profile === null ? null : hydrateSnapshot(data.profile, data);
     });
+  }
+
+  /** Supports deployments whose database has not yet applied the snapshot migration. */
+  private async loadLegacy(): Promise<Database | null> {
+    const { data, error } = await this.client.auth.getUser();
+    if (error || !data.user) {
+      throw new RepositoryError("Your session could not be verified. Sign in again before loading financial data.", error);
+    }
+    const userId = data.user.id;
+    const [profile, collections] = await Promise.all([
+      this.client.from("profiles").select("*").eq("id", userId).maybeSingle(),
+      Promise.all(SNAPSHOT_TABLES.map(async table => {
+        const keys = table === "transaction_contexts" ? ["transaction_id", "type", "value"] :
+          table === "rule_contexts" ? ["rule_id", "type", "value"] : ["id"];
+        const result = await this.loadCollection(table, userId, keys);
+        return [table, result.data] as const;
+      })),
+    ]);
+    assertNoError("load:profile", profile.error);
+    return profile.data ? hydrateSnapshot(profile.data, Object.fromEntries(collections)) : null;
   }
 
   async commitMoneyLinks(expected: MoneyLink[], next: MoneyLink[]): Promise<void> {

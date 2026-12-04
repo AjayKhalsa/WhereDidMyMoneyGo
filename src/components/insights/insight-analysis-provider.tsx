@@ -1,6 +1,6 @@
 "use client";
 
-import {createContext,useContext,useEffect,useMemo,useState,type ReactNode} from 'react';
+import {createContext,useContext,useDeferredValue,useEffect,useMemo,useState,type ReactNode} from 'react';
 import {usePathname} from 'next/navigation';
 import {useFinance} from '@/lib/hooks/use-finance';
 import {buildIntegratedContext,applyInsightNarratives} from '@/lib/ai/integrated-context';
@@ -15,9 +15,10 @@ const cache=new Map<string,{until:number;result:AIResult}>();
 const unavailable=new Map<string,{until:number;reason:string}>();
 
 export function InsightAnalysisProvider({children}:{children:ReactNode}){
- const finance=useFinance(),path=usePathname();
+ const current=useFinance(),path=usePathname();
+ const finance=useDeferredValue(current);
  const {db,month,now,cycleStartDay,insights,budget,score,personalTransactions}=finance;
- const active=finance.status==='ready'&&(path==='/'||path==='/insights'||path==='/budgets');
+ const active=current.status==='ready'&&current.db===db&&current.month===month&&(path==='/'||path==='/insights'||path==='/budgets');
  const context=useMemo(()=>active&&db?buildIntegratedContext(db,month,now,cycleStartDay,{insights,budget,score}):null,[active,db,month,now,cycleStartDay,insights,budget,score]);
  const owner=db?.profile.id??'',snapshot=context?.snapshot??'',key=`${owner}:${snapshot}`;
  const [response,setResponse]=useState<{key:string;result:AIResult}|null>(null);
@@ -55,10 +56,10 @@ export function InsightAnalysisProvider({children}:{children:ReactNode}){
  },[active,key,owner,snapshot,month]);
  const result=response?.key===key?response.result:null;
  const value=useMemo<Analysis>(()=>({
-  insights:context?applyInsightNarratives(insights,result,context,personalTransactions):insights,
+  insights:context?applyInsightNarratives(insights,result,context,personalTransactions):current.insights,
   narratives:new Map(result?.narratives?.map(n=>[context?.targets?.find(t=>t.id===n.targetId)?.key??'',n])),
   source:result?'ai':'patterns',loading:request.key===key&&request.loading,reason:request.key===key?request.reason:null,
- }),[context,insights,result,personalTransactions,request,key]);
+ }),[context,insights,result,personalTransactions,request,key,current.insights]);
  return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

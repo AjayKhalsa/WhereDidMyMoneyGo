@@ -12,9 +12,9 @@ import {InsightAnalysisProvider} from '@/components/insights/insight-analysis-pr
 
 export function PrivateAppProviders({children}:{children:ReactNode}) {
   return <ToastProvider>
-    <ServiceWorkerRegistrar />
     <PrivacyProvider>
       <FinanceProvider>
+        <ServiceWorkerRegistrar />
         <NotificationProvider>
           <InsightAnalysisProvider><AddSheetProvider><AppShell>{children}</AppShell></AddSheetProvider></InsightAnalysisProvider>
         </NotificationProvider>
