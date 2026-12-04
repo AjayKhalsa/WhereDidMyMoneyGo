@@ -10,11 +10,12 @@ export const BANK_SENDERS: Record<string, string> = {
   "alerts@axis.bank.in": "Axis", "alerts@axisbank.com": "Axis",
   "hsbc@mail.hsbc.co.in": "HSBC",
   "hsbc@hsbc.bank.in": "HSBC",
+  "alerts@mail.hsbc.bank.in": "HSBC",
   "protect@cred.club": "CRED",
 };
 export const INVESTMENT_SENDERS = ["noreply@groww.in", "mfservice@kfintech.com"];
 // Bump only when review receipts need another deterministic parsing attempt.
-export const ALERT_PARSER_VERSION = 5;
+export const ALERT_PARSER_VERSION = 6;
 export function financialSendersQuery(): string {
   return `(${Object.keys(BANK_SENDERS).filter(sender => sender !== 'protect@cred.club').map(sender => `from:${sender}`).join(' OR ')} OR (from:protect@cred.club subject:"your credit card bill payment was successful") OR (from:noreply@groww.in (subject:"SIP: Units allocated" OR subject:"SIP: Instalment due")) OR (from:mfservice@kfintech.com subject:"Purchase Confirmation"))`;
 }
@@ -110,6 +111,14 @@ export function parseAlert(from: string, subject: string, text: string, received
   else if (bank === "HSBC") {
     const purchase = /credit card no ending with\s+(\d{4}),?\s*has been used for INR\s*([\d,.]+)\s+for payment to\s+(.+?)\s+on\s+(\d{1,2}\s+[A-Za-z]{3}\s+\d{4})\s+at\s+\d{1,2}:\d{2}/i.exec(body);
     if (purchase) [, tail, amount, merchant, date] = purchase;
+    else if (/^we have received credits? on your HSBC credit card$/i.test(subject.trim())) {
+      const credit = /\bwe have received credits? of\s*(?:₹|INR|Rs\.?)\s*([\d,.]+)\s+on your HSBC credit card ending with\s+(\d{4})\s+on\s+(\d{1,2}\/\d{1,2}\/\d{2,4})\s*\.\s*the amount has been adjusted against your outstanding balance\b/i.exec(body);
+      if (credit) {
+        [, amount, tail, date] = credit;
+        merchant = "HSBC card credit";
+        direction = "credit";
+      }
+    }
   }
   else if (bank === "ICICI") {
     const card = /credit card\s+x+(\d{4})\s+has been used for a transaction of INR\s+([\d,.]+)\s+on\s+([A-Za-z]+ \d{1,2}, \d{4})\s+at\s+[\d:]+\.\s+Info:\s+(.+?)\.\s+The Available/i.exec(body);
@@ -190,6 +199,7 @@ export function automaticReason(alert: Alert, authenticated: boolean, startDate:
   if (isSalaryAlert(alert) || (alert.direction === 'credit' && alert.instrument === 'credit_card' && alert.creditKind === 'refund' && alert.refundStatus === 'posted')) return null;
   if (isInvestmentDebit(alert)) return "Investment-related bank debit. Match an existing investment contribution or verify it as Invested; it must not become a consumption expense.";
   if (alert.creditKind === "repayment") return "Card repayment received. Link the existing transfer, or choose the paying account. This is not income or new spending.";
+  if (alert.direction === "credit" && alert.instrument === "credit_card" && alert.creditKind === "unknown") return "The bank confirmed a card credit without giving its source. Choose Refund or Card repayment, or link the credit to its existing ledger entry.";
   if (alert.direction === "credit" || alert.special) return "Confirm whether this is income, a refund, or a transfer.";
   if (!alert.categoryId) return "Choose a category for this merchant.";
   return null;
