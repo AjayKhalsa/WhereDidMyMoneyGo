@@ -44,3 +44,12 @@ test('weak legacy food defaults do not trap recognised merchants in Other',()=>{
  const explicit={...legacy('swiggy','dining.other'),learningEvidence:{source:'manual-correction' as const,merchantKey:'swiggy',exampleIds:[],support:1}};
  assert.equal(suggestCategory(alert('Swiggy Limited'),[explicit],categories).categoryId,'dining.other');
 });
+
+test('a one-off Lunch correction cannot label every District Dining alert as Lunch', () => {
+ const rule = {id:'old',pattern:'district',categoryId:'dining.lunch',contexts:[],confidence:0.6,timesApplied:1,createdAt:'2026-10-01',updatedAt:'2026-10-01',learningEvidence:{source:'manual-correction' as const,merchantKey:'district',exampleIds:[],support:1}};
+ const lateAlert = {...alert('DISTRICT DINING'),occurredAt:'2026-10-29T22:33:56',timeSource:'gmail' as const,timeConfidence:'fallback' as const};
+ assert.equal(suggestCategory(lateAlert,[rule],categories).categoryId,'dining.restaurant');
+ assert.equal(suggestCategory({...lateAlert,timeSource:'bank',timeConfidence:'exact'},[rule],categories).categoryId,'dining.dinner');
+ assert.equal(parseExpenseInput('2003.50 District Dining',{rules:[rule]}).categoryId,'dining.restaurant');
+ assert.equal(suggestCategory({...lateAlert,merchant:'District'},[rule],categories).categoryId,'dining');
+});

@@ -2,7 +2,7 @@ import type { ClassificationRule } from '@/lib/domain/types';
 import { classificationMerchantKey } from './merchant-identity';
 import { recognizedMerchants } from './merchant-recognition';
 import { automaticSubcategory } from './subcategory-recognition';
-import { ruleConditionsMatch } from './time-rules';
+import { isMealCategory, ruleConditionsMatch } from './time-rules';
 
 export const explicitCorrection = (rule: ClassificationRule) =>
   ['gmail-correction', 'manual-correction'].includes(rule.learningEvidence?.source ?? '');
@@ -10,7 +10,11 @@ export const explicitCorrection = (rule: ClassificationRule) =>
 /** Weak, unscoped legacy meal guesses must not block stronger merchant evidence.
  * Explicit corrections, conditional rules and cross-family choices are preserved. */
 function supersededLegacyRule(rule: ClassificationRule, text: string): boolean {
-  if (rule.conditions || explicitCorrection(rule)) return false;
+  if (rule.conditions) return false;
+  // A single edited meal or repeated historic meals do not establish the
+  // purpose of the next purchase. Preserve deliberately confirmed rules.
+  if (isMealCategory(rule.categoryId) && (rule.confidence < 0.85 || rule.learningEvidence?.source === 'history')) return true;
+  if (explicitCorrection(rule)) return false;
   const specific = automaticSubcategory(text);
   const refinement = rule.categoryId === 'bills.subscription' && ['bills.software','entertainment.ott'].includes(specific?.categoryId??'')
     || rule.categoryId === 'bills.fees' && ['bills.bank-fees','bills.interest'].includes(specific?.categoryId??'');

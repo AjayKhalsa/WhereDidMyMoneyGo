@@ -16,6 +16,7 @@ import { FoodReceipts } from "./food-receipts";
 import { GmailBackfill } from './gmail-backfill';
 import { suggestedExistingEntry } from "@/lib/gmail/review-list";
 import { reviewDefaults } from '@/lib/gmail/review-defaults';
+import { isMealCategory } from '@/lib/engine/time-rules';
 import type { CategoryReviewState } from '@/lib/gmail/category-review';
 
 interface ReviewMail extends CategoryReviewState { message_id: string; subject: string; reason?: string; candidate?: Alert; category_review?: boolean; suppress_suggested_match?:boolean }
@@ -164,7 +165,7 @@ function ReviewRow({ mail, email, disabled, onSaved }: { mail: ReviewMail; email
     setBusy(true); setError("");
     try {
       if (action === "log" && remember) await api("/mapping", "POST", { messageId: mail.message_id, accountId });
-      await api("/review", "POST", { action, messageId: mail.message_id, accountId: action === "match" ? matchingAccountId : accountId, categoryId, type: kind === "REFUND" ? "INCOME" : kind, isRefund: kind === "REFUND", toAccountId, allowDuplicate, existingTransactionId,learnCategory,refundPosted });
+      await api("/review", "POST", { action, messageId: mail.message_id, accountId: action === "match" ? matchingAccountId : accountId, categoryId, type: kind === "REFUND" ? "INCOME" : kind, isRefund: kind === "REFUND", toAccountId, allowDuplicate, existingTransactionId,learnCategory: learnCategory && !isMealCategory(categoryId),refundPosted });
       await onSaved();
     } catch (e) { setError(e instanceof Error ? e.message : "Could not save."); }
     finally { setBusy(false); }
@@ -191,7 +192,7 @@ function ReviewRow({ mail, email, disabled, onSaved }: { mail: ReviewMail; email
         {!mail.category_review&&<select aria-label="Account" className={inputClass} value={accountId} onChange={e => setAccountId(e.target.value)}><option value="">{kind === "TRANSFER" ? "From account" : "Choose account"}</option>{db?.accounts.filter(a => a.isActive).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>}
         {kind === "TRANSFER" ? <select aria-label="Destination account" className={inputClass} value={toAccountId} onChange={e => setToAccountId(e.target.value)}><option value="">To account</option>{db?.accounts.filter(a => a.isActive && a.id !== accountId).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select> : (kind === "EXPENSE" || kind === "REFUND") && <select aria-label="Category" className={inputClass} value={categoryId} onChange={e => setCategoryId(e.target.value)}><option value="">Choose category</option>{db?.categories.map(c => <option key={c.id} value={c.id}>{c.parentId ? `${db.categories.find(p => p.id === c.parentId)?.name} / ` : ""}{c.name}</option>)}</select>}
       </div>
-      {kind === "EXPENSE"&&<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={learnCategory} onChange={e=>setLearnCategory(e.target.checked)}/>Learn my chosen category for this payee</label>}
+      {kind === "EXPENSE"&&!isMealCategory(categoryId)&&<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={learnCategory} onChange={e=>setLearnCategory(e.target.checked)}/>Learn my chosen category for this payee</label>}
       {!mail.category_review&&kind !== "TRANSFER" && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />Remember this card/account match for future alerts</label>}
       {!mail.category_review&&<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={allowDuplicate} onChange={e => setAllowDuplicate(e.target.checked)} />This is a separate payment, even if its amount and date match.</label>}
       {!mail.category_review&&!!candidates.length && <div className="flex flex-wrap gap-2">

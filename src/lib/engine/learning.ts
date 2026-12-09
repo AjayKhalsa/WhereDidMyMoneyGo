@@ -5,6 +5,7 @@ import type {
   TransactionContext,
 } from "@/lib/domain/types";
 import { CONTEXT_KEYWORDS, MERCHANTS, STOP_WORDS } from "./lexicon";
+import { isMealCategory } from "./time-rules";
 
 /**
  * Context words ("birthday", "work", "solo", ...) describe *who/why*, not
@@ -74,6 +75,9 @@ export function learnFromEntry(
   input: LearningInput,
   existing: ClassificationRule[],
 ): ClassificationRule[] {
+  // Meal choices belong to this purchase. Rule settings can still create an
+  // explicit preference for a merchant or a time window.
+  if (isMealCategory(input.categoryId)) return [];
   // Time-scoped rules are explicitly approved in Settings. An accepted match
   // must not teach an unconditional rule or strip its conditions/personal tags.
   if (existing.some(r => r.id === input.matchedRuleId && r.conditions)) return [];

@@ -2,6 +2,7 @@ import { parseAmountInput } from "@/lib/domain/money";
 import type { Account, Paise, TransactionType } from "@/lib/domain/types";
 import { parseFlexibleDMYDate } from "@/lib/import/statement-row";
 import { alertTime } from "@/lib/gmail/alert-time";
+import { alertDate } from "@/lib/gmail/alerts";
 import type { TransactionTiming } from "@/lib/domain/types";
 
 /**
@@ -63,6 +64,7 @@ const FEE_WORDS = /\b(fee|fees|penalty|charge|charges|surcharge|interest)\b/i;
 
 /** "on 14/08/26", "on 14-08-2026" — the date the bank says it happened. */
 const DATE = /\bon\s+(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b/i;
+const ICICI_UPI_CREDIT = /\bacct\s+x+(\d{3,4})\s+is credited with\s+Rs\.?\s*([\d,]+(?:\.\d{1,2})?)\s+on\s+(\d{1,2}-[A-Za-z]{3}-\d{2,4})\s+from\s+(.+?)\s*\.\s*UPI:\s*(\d{12})\s*-\s*ICICI Bank\s*$/i;
 
 /**
  * The account this touched: "xxxxx6934", "A/C *7900", "card ending 1234".
@@ -97,6 +99,7 @@ export interface BankSmsRead {
   timing?: TransactionTiming;
   /** Resolved against `Account.hint` when the last four digits match one. */
   accountId?: string;
+  reference?: string;
   isRefund?: boolean;
   /** Human-readable, so the "why did it guess this?" popover still works. */
   reasons: string[];
@@ -150,6 +153,22 @@ export function parseBankSms(
   accounts: Account[] = [],
 ): BankSmsRead | null {
   if (!looksLikeBankSms(text)) return null;
+
+  const icici = ICICI_UPI_CREDIT.exec(text.trim());
+  if (icici) {
+    const [, suffix, value, posted, payer, reference] = icici;
+    const amount = parseAmountInput(value!);
+    const date = alertDate(posted!);
+    if (!amount || !date) return null;
+    const matches = accounts.filter(account => account.isActive && account.type === 'BANK'
+      && /\bicici\b/i.test(account.name) && account.hint?.replace(/\D/g, '').endsWith(suffix!));
+    const account = matches.length === 1 ? matches[0] : undefined;
+    const merchant = cleanMerchant(payer!);
+    return {
+      amount, date, merchant, reference, type: 'INCOME', accountId: account?.id,
+      reasons: ['ICICI UPI credit from the pasted bank message'],
+    };
+  }
 
   const amountMatch = AMOUNT.exec(text);
   const amount = amountMatch?.[1] ? parseAmountInput(amountMatch[1]) : null;

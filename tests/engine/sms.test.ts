@@ -122,6 +122,19 @@ describe("the HDFC UPI alert", () => {
 });
 
 describe("other shapes", () => {
+  test("an ICICI SMS with a short suffix keeps its posting date and reference", () => {
+    const sms = "Dear Customer, Acct XX159 is credited with Rs 1090.00 on 08-Dec-26 from SAMPLE PAYER . UPI:123456789012-ICICI Bank";
+    const account = makeAccount({name:'ICICI',hint:'5159',type:'BANK'});
+    const otherBank = makeAccount({name:'Axis',hint:'5159',type:'BANK'});
+    const parsed = parseBankSms(sms, [otherBank, account]);
+    assert.equal(parsed?.amount, 109000);
+    assert.equal(parsed?.type, 'INCOME');
+    assert.equal(parsed?.date, '2026-12-08');
+    assert.equal(parsed?.merchant, 'Sample Payer');
+    assert.equal(parsed?.reference, '123456789012');
+    assert.equal(parsed?.accountId, account.id);
+    assert.equal(parseBankSms(sms, [account, makeAccount({name:'ICICI',hint:'9159'})])?.accountId, undefined);
+  });
   test("a credit reads as money in", () => {
     const read = parseBankSms(
       "Your A/C XXXXX1234 is credited with INR 250000.00 on 24/08/26 by salary. Avl Bal INR 312000.00",

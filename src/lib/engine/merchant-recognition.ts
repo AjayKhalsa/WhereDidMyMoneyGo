@@ -47,5 +47,6 @@ export function diningBusiness(text: string): boolean {
 
 /** A platform's Dining category does not prove that groceries or tickets were a meal. */
 export function mealEligibleMerchant(text: string): boolean {
-  return !recognizedMerchants(text).some(m => ['Instamart', 'Zepto', 'District'].includes(m.name));
+  return !recognizedMerchants(text).some(m => ['Instamart', 'Zepto'].includes(m.name)
+    || (m.name === 'District' && !/\bdistrict dining\b/.test(normalized(text))));
 }
