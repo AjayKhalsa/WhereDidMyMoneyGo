@@ -286,7 +286,7 @@ export function AddTransactionSheet({
       // with" already held, and clears toAccountId entirely.
       if (!touched.has("accountId")) {
         next.accountId =
-          parsed.type === "TRANSFER" ? parsed.accountId : current.accountId;
+          parsed.type === "TRANSFER" || parsed.date ? parsed.accountId : current.accountId;
       }
       if (!touched.has("toAccountId")) {
         next.toAccountId = parsed.type === "TRANSFER" ? parsed.toAccountId : undefined;
@@ -404,6 +404,7 @@ export function AddTransactionSheet({
 
   const canSave =
     amount > 0 &&
+    (!parsed?.date || Boolean(draft.accountId)) &&
     (!isExpense || draft.categoryId !== UNCATEGORISED_ID || touched.has("categoryId")) &&
     (draft.type !== "TRANSFER" || Boolean(draft.toAccountId && draft.accountId));
 
@@ -419,6 +420,9 @@ export function AddTransactionSheet({
     const clock = savedClock ? (savedClock.length === 5 ? savedClock + ":00" : savedClock) : "00:00:00";
     const when = new Date(dateForTransactionEdit(savedDate, savedClock, editing?.date, touched.has("clock")));
     const timing = draft.clock ? draft.timing : UNKNOWN_TIMING;
+    const bankReference = !editing && parsed?.bankReference && parsed.amount === amount
+      && parsed.date === savedDate && parsed.type === draft.type && parsed.accountId === draft.accountId
+      ? `UPI reference ${parsed.bankReference}` : undefined;
 
     const payload: TransactionDraft = {
       type: draft.type,
@@ -435,7 +439,7 @@ export function AddTransactionSheet({
       isRefund: draft.type === "INCOME" ? draft.isRefund : undefined,
       reversesTransactionId:
         draft.type === "INCOME" ? draft.reversesTransactionId : undefined,
-      notes: draft.notes,
+      notes: [draft.notes, bankReference].filter(Boolean).join("; "),
       source: editing ? editing.source : parsed ? "parsed" : "manual",
     };
 

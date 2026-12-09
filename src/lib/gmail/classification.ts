@@ -5,7 +5,7 @@ import { deriveRulePattern, learnFromEntry } from "@/lib/engine/learning";
 import { explicitCorrection, preserveRuleLeaf, ruleMerchantAlias, selectClassificationRule } from "@/lib/engine/classification-rules";
 import { classificationMerchantKey, merchantPayee } from "@/lib/engine/merchant-identity";
 import { recognizedMerchants, diningBusiness, mealEligibleMerchant } from "@/lib/engine/merchant-recognition";
-import { timedMealCategory } from "@/lib/engine/time-rules";
+import { isMealCategory, timedMealCategory } from "@/lib/engine/time-rules";
 import { validWallTime } from "@/lib/domain/transaction-time";
 import type { Alert } from "./alerts";
 import { isSalaryAlert } from './alerts';
@@ -89,7 +89,7 @@ export function historicalRules(transactions: Transaction[], existing: Classific
       if(!rows.every(t=>t.categoryId==='dining'||t.categoryId?.startsWith('dining.')))conflicts.push(key);
       continue;
     }
-    if(rows.length<3)continue;
+    if(rows.length<3||isMealCategory(rows[0]?.categoryId))continue;
     const pattern=deriveRulePattern(key);if(!pattern||['home','office','work','expense','payment','shopping','dinner','lunch','breakfast','snacks','auto','cab','transport','food','groceries'].includes(pattern)||existing.some(r=>r.pattern===pattern)||rules.some(r=>r.pattern===pattern))continue;
     const first=rows[0]!;
     const learned=learnFromEntry({description:key,categoryId:first.categoryId!,contexts:[],wasCorrected:true},[])[0];if(!learned)continue;

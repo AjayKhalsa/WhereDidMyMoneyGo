@@ -30,7 +30,7 @@ function bankForSender(address: string): string | undefined {
 }
 
 // Bump only when review receipts need another deterministic parsing attempt.
-export const ALERT_PARSER_VERSION = 7;
+export const ALERT_PARSER_VERSION = 8;
 export function financialSendersQuery(): string {
   const known = Object.keys(BANK_SENDERS).filter(sender => sender !== 'protect@cred.club').map(sender => `from:${sender}`);
   const domains = Object.keys(BANK_DOMAINS).map(domain => `from:${domain}`).join(' OR ');

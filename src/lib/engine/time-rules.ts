@@ -10,6 +10,10 @@ export const MEAL_WINDOWS = [
 ] as const;
 const MEALS = new Set<string>(["dining", "dining.other", ...MEAL_WINDOWS.map(w => w.categoryId)]);
 
+export function isMealCategory(categoryId: string | undefined): boolean {
+  return MEAL_WINDOWS.some(window => window.categoryId === categoryId);
+}
+
 /** Only meal expenses: groceries, coffee and alcohol retain their specificity. */
 export function timedMealCategory(categoryId: string | undefined, actualTime: string | undefined, description = ""): string | undefined {
   if (!categoryId || !MEALS.has(categoryId) || !actualTime || !validWallTime(actualTime)) return;

@@ -36,6 +36,8 @@ import { explicitCorrection, preserveRuleLeaf, ruleMerchantAlias, selectClassifi
  */
 
 export interface ParseResult {
+  /** Verified reference written on a pasted bank SMS. */
+  bankReference?: string;
   occurredAt?: string;
   timing?: Transaction["timing"];
   amount: Paise | null;
@@ -429,6 +431,7 @@ function fromBankSms(sms: BankSmsRead, options: ParseOptions): ParseResult {
     date: sms.date,
     occurredAt: sms.occurredAt,
     timing: sms.timing,
+    bankReference: sms.reference,
     // The figure and direction are certain; only the category is a guess.
     confidence: categorised ? 0.9 : 0.55,
     reasons: [...sms.reasons, ...inner.reasons],
