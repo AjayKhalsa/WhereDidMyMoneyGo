@@ -34,11 +34,17 @@ test('explicit saved mapping outranks food clocks and personal-UPI heuristics',(
  assert.equal(suggestCategory(alert({occurredAt:'2026-10-18T13:00:00',timeSource:'bank'}),[rule()],categories).categoryId,'gifts');
  assert.equal(suggestCategory(alert({merchant:'Example Driver',paymentRail:'UPI',vpa:'driver@bank'}),[rule({pattern:'driver',categoryId:'gifts'})],categories).categoryId,'gifts');
 });
-test('all requested IST meal boundaries use reliable time; delayed email is only a suggestion',()=>{
- for(const [time,leaf] of [['00:00:00','breakfast'],['11:59:59','breakfast'],['12:00:00','lunch'],['15:59:59','lunch'],['16:00:00','snacks'],['16:59:59','snacks'],['17:00:00','snacks'],['19:59:59','snacks'],['20:00:00','dinner'],['23:59:59','dinner']])assert.equal(suggestCategory(alert({occurredAt:`2026-10-18T${time}`,timeSource:'bank',timeConfidence:'exact'}),[],categories).categoryId,`dining.${leaf}`);
+test('verified and same-day email times share the IST meal windows',()=>{
+ for(const [time,leaf] of [['00:00:00','breakfast'],['11:59:59','breakfast'],['12:00:00','lunch'],['15:59:59','lunch'],['16:00:00','snacks'],['16:59:59','snacks'],['17:00:00','snacks'],['19:59:59','snacks'],['20:00:00','dinner'],['23:59:59','dinner']]) {
+  const occurredAt = `2026-10-18T${time}`;
+  assert.equal(suggestCategory(alert({occurredAt,timeSource:'bank',timeConfidence:'exact'}),[],categories).categoryId,`dining.${leaf}`);
+  assert.equal(suggestCategory(alert({occurredAt,timeSource:'gmail',timeConfidence:'fallback'}),[],categories).categoryId,`dining.${leaf}`);
+ }
  assert.equal(suggestCategory(alert(),[],categories).categoryId,'dining');
  assert.equal(suggestCategory(alert({occurredAt:'2026-10-18T00:00:00',timeSource:'unknown'}),[],categories).categoryId,'dining');
- assert.equal(suggestCategory(alert({occurredAt:'2026-10-18T13:00:00',timeSource:'gmail',timeConfidence:'fallback'}),[],categories).categoryId,'dining');
+ assert.equal(suggestCategory(alert({occurredAt:'2026-10-19T13:00:00',timeSource:'gmail',timeConfidence:'fallback'}),[],categories).categoryId,'dining');
+ const conditional = rule({conditions:{merchantKey:'zomato',startHour:12,endHour:16,weekdays:[0]}});
+ assert.equal(suggestCategory(alert({occurredAt:'2026-10-18T13:00:00',timeSource:'gmail',timeConfidence:'fallback'}),[conditional],categories).categoryId,'dining.lunch');
  assert.notEqual(suggestCategory(alert({merchant:'Uber',occurredAt:'2026-10-18T13:00:00',timeSource:'bank'}),[],categories).source,'meal');
 });
 test('personal outgoing UPI strictly below 100 uses Auto after saved mappings and merchant evidence',()=>{
@@ -84,7 +90,7 @@ test('mixed Zomato dining leaves do not block food recognition on the next Gmail
   assert.deepEqual(trained.conflicts,[]);
   assert.deepEqual(trained.rules,[]); // Never select an arbitrary historical leaf.
   const result=classifiedAlert(alert({merchant,amount:41594,occurredAt:'2026-10-30T20:32:34',date:'2026-10-30',timeSource:'gmail',timeConfidence:'fallback'}),[legacy],[...cats,{id:'dining.groceries'}],[],trained.conflicts);
-  assert.equal(result.categoryId,/instamart|zepto/i.test(merchant)?'dining.groceries':'dining.delivery');
+  assert.equal(result.categoryId,/instamart|zepto/i.test(merchant)?'dining.groceries':'dining.dinner');
   assert.equal(result.classification?.needsReview,false);
   assert.equal(result.amount,41594);
   assert.deepEqual(rows.map(t=>t.categoryId),['dining.breakfast','dining.dinner','dining.coffee','dining.delivery','dining.other','dining.drinks']);

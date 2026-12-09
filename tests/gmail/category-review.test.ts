@@ -11,7 +11,7 @@ const receipt={message_id:'message',status:'logged',category_review:true,transac
 test('old unchanged Other entries receive current suggestions without altering receipt or financial identity',()=>{
  const before=structuredClone({row,receipt});
  const [review]=currentCategoryReviews([receipt],[row],[],categories);
- assert.equal(review!.categorySuggestion?.categoryId,'dining.delivery');
+ assert.equal(review!.categorySuggestion?.categoryId,'dining.dinner');
  assert.equal(review!.categorySuggestion?.needsReview,false);
  assert.deepEqual(review!.candidate,candidate,'Original evidence remains intact');
  assert.deepEqual({row,receipt},before);
@@ -19,7 +19,7 @@ test('old unchanged Other entries receive current suggestions without altering r
 
 test('snapshot comparison ignores key order but catches every edited or missing row',()=>{
  const reversed=Object.fromEntries(Object.entries(row).reverse());
- assert.equal(currentCategoryReviews([receipt],[reversed],[],categories)[0]!.categorySuggestion?.categoryId,'dining.delivery');
+ assert.equal(currentCategoryReviews([receipt],[reversed],[],categories)[0]!.categorySuggestion?.categoryId,'dining.dinner');
  for(const rows of [[],[{...row,notes:'User changed notes'}],[{...row,amount:100}],[{...row,enrichment:{version:1,ruleIds:['changed']}}]]){
   const [review]=currentCategoryReviews([receipt],rows,[],categories);
   assert.equal(review!.categorySuggestion,undefined);assert.equal(review!.entryChanged,true);
