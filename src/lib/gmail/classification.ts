@@ -35,10 +35,25 @@ export function suggestCategory(a: Alert, rules: ClassificationRule[], categorie
     return {...suggestion,contexts:[],reason:`Refund category suggestion: ${suggestion.reason}`};
   }
   const valid = new Set(categories.map(c=>c.id)), key=classificationMerchantKey(a.merchant);
-  const actualTime = a.timeConfidence === "exact" && ["bank", "payment"].includes(a.timeSource ?? "") && a.occurredAt && validWallTime(a.occurredAt) && a.occurredAt.slice(0,10) === a.date ? a.occurredAt : undefined;
+  const sameDayTime = a.occurredAt && validWallTime(a.occurredAt) && a.occurredAt.slice(0, 10) === a.date
+    ? a.occurredAt : undefined;
+  const actualTime = a.timeConfidence === "exact" && (a.timeSource === "bank" || a.timeSource === "payment")
+    ? sameDayTime : undefined;
+  // Receipt time is a meal estimate only. Saved time-specific rules still
+  // require a verified transaction clock and ledger timing stays unchanged.
+  const receiptTime = a.timeSource === "gmail" && a.timeConfidence === "fallback" ? sameDayTime : undefined;
+  const mealTime = actualTime ?? receiptTime;
   const mealSuggestion = (categoryId: string): CategorySuggestion | undefined => {
-    const meal = mealEligibleMerchant(merchantPayee(a.merchant)) ? timedMealCategory(categoryId, actualTime) : undefined;
-    if (meal && valid.has(meal)) return { categoryId: meal, confidence: 0.95, source: "meal", reason: `Actual transaction time ${actualTime!.slice(11,16)} IST: breakfast before noon, lunch until 16:00, snacks until 20:00, then dinner.`, needsReview: false, contexts: [] };
+    if (!mealTime || !mealEligibleMerchant(merchantPayee(a.merchant))) return;
+    const meal = timedMealCategory(categoryId, mealTime);
+    if (meal && valid.has(meal)) return {
+      categoryId: meal,
+      confidence: actualTime ? 0.95 : 0.9,
+      source: "meal",
+      reason: `${actualTime ? "Transaction time" : "Estimated from email received at"} ${mealTime.slice(11, 16)} IST: breakfast before noon, lunch until 16:00, snacks until 20:00, then dinner.`,
+      needsReview: false,
+      contexts: [],
+    };
   };
   const unknown=(reason:string):CategorySuggestion=>({categoryId:"other",confidence:0,source:"unknown",reason,needsReview:true,contexts:[]});
   if(a.direction!=="debit"||a.special)return unknown("Confirm the financial purpose before categorizing.");
@@ -62,7 +77,7 @@ export function suggestCategory(a: Alert, rules: ClassificationRule[], categorie
   const known=recognizedMerchants(payee);
   if(known.length>1)return unknown("Multiple merchant identities in this payee; confirm the category.");
   const knownCategory=known.length===1?(valid.has(known[0]!.categoryId)?known[0]!.categoryId:known[0]!.categoryId.split('.')[0]):undefined;
-  if(knownCategory&&valid.has(knownCategory))return mealSuggestion(knownCategory) ?? {categoryId:knownCategory,confidence:0.9,source:'vocabulary',reason:'Recognized merchant vocabulary; no meal time is assumed without an actual transaction timestamp.',needsReview:false,contexts:[]};
+  if(knownCategory&&valid.has(knownCategory))return mealSuggestion(knownCategory) ?? {categoryId:knownCategory,confidence:0.9,source:'vocabulary',reason:'Recognized merchant vocabulary.',needsReview:false,contexts:[]};
   if(known.length===0&&valid.has('dining')&&diningBusiness(payee)) return mealSuggestion('dining') ?? {categoryId:'dining',confidence:0.87,source:'vocabulary',reason:'Food-business descriptor in the payee name; no branch, location or meal time inferred.',needsReview:false,contexts:[]};
   const excluded=/\b(?:bank|cred|dreamplug|fund|investment|mandate|loan|repayment|billpay)\b/i.test(a.merchant)||selfNames.some(n=>n&&key.includes(classificationMerchantKey(n)));
   if(allowSmallDefault&&!excluded&&smallExpenseDefault(a.amount)){
