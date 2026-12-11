@@ -87,6 +87,16 @@ describe("HDFC XLS", () => {
     assert.equal(tryParseHdfcXls(sheet(noisy))?.length, 2);
   });
 
+  test("recognizes the numeric statement summary and checks it against the transactions", () => {
+    const footer = [
+      ["STATEMENT SUMMARY  :-", "", "", ""],
+      ["Opening Balance", "", "Debits", "Credits"],
+      ["500.00", "", "450.00", "250000.00"],
+    ];
+    assert.equal(tryParseHdfcXls(sheet([...rows, ...footer]))?.length, 2);
+    assert.throws(() => tryParseHdfcXls(sheet([...rows.slice(0, -1), ...footer])), /Couldn't read this statement confidently/);
+  });
+
   test("rejects a row carrying both a debit and a credit", () => {
     // Exactly one side must be populated, or the direction is ambiguous.
     const ambiguous = [rows[2]!, ["24/07/26", "SOMETHING", "100.00", "200.00"]];
