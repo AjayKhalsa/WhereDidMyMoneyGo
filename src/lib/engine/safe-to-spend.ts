@@ -23,6 +23,7 @@ import type {
   Transaction,
 } from "@/lib/domain/types";
 import {
+  accountBalance,
   creditCardCreditBalance,
   creditCardOutstanding,
   liquidBalance,
@@ -120,6 +121,7 @@ export interface SafeToSpendResult {
 
   /** Cash view, kept separate from the budget view (spec §7). */
   bankBalance: Paise;
+  cashAccountBalances: Array<{ account: Account; balance: Paise }>;
   cardOutstanding: Paise;
   /** bankBalance − cardOutstanding: money that is really yours. */
   unencumberedCash: Paise;
@@ -267,7 +269,10 @@ export function calculateSafeToSpend(
   const incomeBasis = Math.max(expected, totals.income);
 
   // --- Cash position ------------------------------------------------------
-  const bankBalance = liquidBalance(accounts, transactions);
+  const cashAccountBalances = accounts
+    .filter(account => account.isActive && (account.type === "BANK" || account.type === "CASH"))
+    .map(account => ({ account, balance: accountBalance(account, transactions) }));
+  const bankBalance = cashAccountBalances.reduce((sum, row) => sum + row.balance, 0);
   const cards = accounts.filter((a) => a.type === "CREDIT_CARD" && a.isActive);
   const cardOutstanding = cards.reduce(
     (acc, card) => acc + creditCardOutstanding(transactions, card.id),
@@ -433,6 +438,7 @@ export function calculateSafeToSpend(
     projectedSurplus,
     isOverspent: safeAmount <= 0,
     bankBalance,
+    cashAccountBalances,
     cardOutstanding,
     unencumberedCash: bankBalance - cardOutstanding - heldNow,
     breakdown,

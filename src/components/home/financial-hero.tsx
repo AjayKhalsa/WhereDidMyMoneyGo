@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Eye, EyeOff, Info } from "lucide-react";
 import {
   daysInMonth,
@@ -65,6 +66,8 @@ export function FinancialHero() {
   const progress = (elapsed / totalDays) * 100;
 
   const overspent = safeToSpend.isOverspent;
+  const negativeBanks = safeToSpend.cashAccountBalances.filter(({ account, balance }) => account.type === "BANK" && balance < 0);
+  const needsBalanceCheck = negativeBanks.length > 0;
 
   return (
     <section className="home-hero">
@@ -85,9 +88,9 @@ export function FinancialHero() {
 
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-[17px] font-medium tracking-[-0.01em] text-ink">
-            {overspent ? "Shortfall after commitments" : "Safe to spend"}
+            {needsBalanceCheck ? "Safe to spend estimate" : overspent ? "Shortfall after commitments" : "Safe to spend"}
           </h1>
-          {!overspent && safeToSpend.dailyAllowance > 0 && isCurrentMonth && (
+          {!needsBalanceCheck && !overspent && safeToSpend.dailyAllowance > 0 && isCurrentMonth && (
             <span className="text-[15px] text-ink-secondary tnum">
               {money(safeToSpend.dailyAllowance)}/day
             </span>
@@ -107,7 +110,11 @@ export function FinancialHero() {
         </div>
 
         <p className="mt-2 max-w-md text-[13.5px] leading-relaxed text-ink-secondary">
-          {overspent ? (
+          {needsBalanceCheck ? (
+            <>
+              {negativeBanks.map(({ account }) => account.name).join(", ")} shows a negative ledger balance. Compare with your bank before relying on this estimate. <Link href="/money#accounts" className="font-medium text-accent underline underline-offset-2">Check accounts</Link>
+            </>
+          ) : overspent ? (
             <>
               Your cash is{" "}
               <Amount value={Math.abs(safeToSpend.safeAmount)} size="xs" /> short of your card balances, bills and planned investments.

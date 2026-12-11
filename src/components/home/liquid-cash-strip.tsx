@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { accountBalance, creditCardOutstanding } from "@/lib/engine/analytics";
 import { useFinance } from "@/lib/hooks/use-finance";
 import { Amount } from "@/components/ui/amount";
 import { cn, pluralise } from "@/lib/utils";
@@ -18,18 +17,11 @@ import { cn, pluralise } from "@/lib/utils";
  * on faith.
  */
 export function LiquidCashStrip() {
-  const { db, safeToSpend } = useFinance();
+  const { safeToSpend, creditCards } = useFinance();
   const [open, setOpen] = useState(false);
 
-  // Investment accounts identify the origin of redemptions. Their transfer
-  // flow totals are not cash balances or portfolio valuations.
-  const accounts = (db?.accounts ?? []).filter(
-    (a) => a.isActive && a.type !== "INVESTMENT",
-  );
-  const transactions = db?.transactions ?? [];
-  const liquidAccounts = accounts.filter(
-    (a) => a.type === "BANK" || a.type === "CASH",
-  );
+  const liquidAccounts = safeToSpend.cashAccountBalances;
+  const rows = [...liquidAccounts, ...creditCards.map(card => ({ account: card.account, balance: card.outstanding }))];
 
   if (liquidAccounts.length === 0) return null;
 
@@ -69,11 +61,8 @@ export function LiquidCashStrip() {
 
       {open && (
         <div className="mt-2 divide-y divide-line rounded-xl border border-line bg-surface px-3.5">
-          {accounts.map((account) => {
+          {rows.map(({ account, balance: value }) => {
             const isCard = account.type === "CREDIT_CARD";
-            const value = isCard
-              ? creditCardOutstanding(transactions, account.id)
-              : accountBalance(account, transactions);
             return (
               <div
                 key={account.id}
@@ -91,7 +80,7 @@ export function LiquidCashStrip() {
                   value={value}
                   size="xs"
                   signed
-                  className={isCard && value > 0 ? "text-warning" : "text-ink"}
+                  className={value < 0 || (isCard && value > 0) ? "text-warning" : "text-ink"}
                 />
               </div>
             );

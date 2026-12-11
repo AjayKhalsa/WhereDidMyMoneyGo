@@ -3,19 +3,23 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
-import { accountBalance, creditCardOutstanding, liquidBalance, valueInvestments } from '../../src/lib/engine/analytics';
+import { accountBalance, summariseCreditCard, liquidBalance, valueInvestments } from '../../src/lib/engine/analytics';
+import { calculateSafeToSpend } from '../../src/lib/engine/safe-to-spend';
 import type { Account, Transaction, Investment } from '../../src/lib/domain/types';
 
 // Execute the real Home component with its disclosure open. JSX nodes stay
 // inspectable; financial calculations use the actual accounting functions.
 function renderCashStrip(accounts: Account[], transactions: Transaction[]) {
+  const now = new Date('2026-10-19T10:00:00Z');
+  const safeToSpend = calculateSafeToSpend({ accounts, transactions, now, month:'2026-10-01', cycleStartDay:1, goals:[], incomeSources:[], investments:[], recurring:[] });
+  const creditCards = accounts.filter(a => a.type === 'CREDIT_CARD' && a.isActive)
+    .map(a => summariseCreditCard(a, undefined, transactions, now));
   const jsx = (type: unknown, props: unknown) => ({type, props});
   const imports: Record<string, unknown> = {
     'react': {useState: () => [true, () => {}]},
     'react/jsx-runtime': {jsx, jsxs: jsx},
     'lucide-react': {ChevronDown: 'ChevronDown'},
-    '@/lib/engine/analytics': {accountBalance, creditCardOutstanding},
-    '@/lib/hooks/use-finance': {useFinance: () => ({db: {accounts, transactions}, safeToSpend: {bankBalance: liquidBalance(accounts, transactions)}})},
+    '@/lib/hooks/use-finance': {useFinance: () => ({safeToSpend, creditCards})},
     '@/components/ui/amount': {Amount: 'Amount'},
     '@/lib/utils': {cn: () => '', pluralise: (n: number, s: string) => n === 1 ? s : s + 's'},
   };
@@ -40,6 +44,12 @@ test('Home cash breakdown excludes investment transfer origins with negative flo
   assert(!rendered.includes('Broker transfer origin'), 'Sold-stock transfer origin must not appear as negative cash');
   assert(rendered.includes('Bank')); assert(rendered.includes('Card'));
   assert(rendered.includes(String(liquidBalance([bank, fund, broker, card], rows))));
+});
+test('expanded bank balance uses the same cutoff as the headline', () => {
+  const future = {id:'future', type:'EXPENSE', amount:4000000, accountId:bank.id, date:'2026-10-20'} as Transaction;
+  const rendered = renderCashStrip([bank], [future]);
+  assert(!rendered.includes('"value":-1000000'));
+  assert.equal(rendered.match(/"value":3000000/g)?.length, 2);
 });
 test('30k contribution less redemption is positive net invested; stock sale does not alter the mutual fund', () => {
   const holding = {id:'holding', name:'Fund', isActive:true} as Investment;
