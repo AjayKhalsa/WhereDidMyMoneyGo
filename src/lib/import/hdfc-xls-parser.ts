@@ -45,6 +45,19 @@ export function tryParseHdfcXls(sheets: ExtractedSheet[]): StatementRow[] | null
     const out: StatementRow[] = [];
     for (let i = header.index + 1; i < sheet.rows.length; i++) {
       const row = sheet.rows[i]!;
+      // The footer starts a separate table. Its numeric opening balance is in
+      // the date column, and both debit and credit totals can be populated.
+      if (/^statement summary\s*(?::\s*-?)?$/i.test(row[dateIdx]?.trim() ?? "")) {
+        const labels = sheet.rows[i + 1]?.map(norm) ?? [];
+        const totals = sheet.rows[i + 2] ?? [];
+        const debits = labels.indexOf("debits");
+        const credits = labels.indexOf("credits");
+        if (debits >= 0 && credits >= 0 && (
+          parseStatementBalance(totals[debits] ?? "") !== out.reduce((sum, entry) => sum + entry.withdrawal, 0) ||
+          parseStatementBalance(totals[credits] ?? "") !== out.reduce((sum, entry) => sum + entry.deposit, 0)
+        )) throw new UnreadableStatementError(1, ["HDFC: extracted entries do not match the statement summary totals."]);
+        break;
+      }
       const date = parseFlexibleDMYDate(row[dateIdx] ?? "");
       const narration = (row[narrationIdx] ?? "").trim();
       const withdrawal = parseAmountInput(row[withdrawalIdx] ?? "") ?? 0;
