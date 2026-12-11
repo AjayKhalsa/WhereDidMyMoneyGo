@@ -103,6 +103,7 @@ export default function MoneyPage() {
       <div className="border-t border-line">
         <DisclosurePanel
           title="Accounts"
+          anchor="accounts"
           defaultOpen
           summary={<SummaryFigure value={safeToSpend.bankBalance} />}
         >

@@ -381,6 +381,9 @@ export function AddTransactionSheet({
     parsed.type !== directionLock &&
     !touched.has("type");
   const accounts = db?.accounts ?? [];
+  const needsIncomeAccount = !editing && draft.type === "INCOME"
+    && accounts.filter(account => account.isActive && account.type === "BANK").length > 1
+    && !(draft.accountId && (touched.has("accountId") || (parsed?.date && parsed.accountId === draft.accountId)));
   const investments = (db?.investments ?? []).filter((i) => i.isActive);
 
   // For manually linking a refund to what it reverses — last 90 days,
@@ -404,6 +407,7 @@ export function AddTransactionSheet({
 
   const canSave =
     amount > 0 &&
+    !needsIncomeAccount &&
     (!parsed?.date || Boolean(draft.accountId)) &&
     (!isExpense || draft.categoryId !== UNCATEGORISED_ID || touched.has("categoryId")) &&
     (draft.type !== "TRANSFER" || Boolean(draft.toAccountId && draft.accountId));
@@ -671,7 +675,7 @@ export function AddTransactionSheet({
                 categories.groupOf(draft.categoryId)?.id ?? draft.categoryId,
               ).length > 0
             }
-            accountName={accounts.find((a) => a.id === draft.accountId)?.name}
+            accountName={needsIncomeAccount ? undefined : accounts.find((a) => a.id === draft.accountId)?.name}
             toAccountName={accounts.find((a) => a.id === draft.toAccountId)?.name}
             onEditCategory={() => setPanel("category")}
             onEditType={() => setPanel("type")}
@@ -681,7 +685,6 @@ export function AddTransactionSheet({
             // Salary has no category worth picking. A refund does: it nets
             // against the bucket the original spending came out of.
             showCategory={isExpense || (draft.type === "INCOME" && draft.isRefund)}
-            showAccounts={draft.type === "TRANSFER"}
           />
         )}
 
@@ -1113,7 +1116,7 @@ export function AddTransactionSheet({
       <Sheet
         open={panel === "account"}
         onClose={() => setPanel(null)}
-        title="From account"
+        title={draft.type === "INCOME" ? "Credited to" : "From account"}
         size="md"
       >
         <AccountPicker
@@ -1180,7 +1183,6 @@ function Interpretation({
   onEditAccount,
   onEditToAccount,
   showCategory,
-  showAccounts,
 }: {
   draft: DraftState;
   parsedConfidence: number | null;
@@ -1200,8 +1202,6 @@ function Interpretation({
   onEditAccount: () => void;
   onEditToAccount: () => void;
   showCategory: boolean;
-  /** True for a TRANSFER — shows the from/to account chips instead. */
-  showAccounts: boolean;
 }) {
   const uncertain = parsedConfidence !== null && parsedConfidence < 0.82;
   const visibleContexts = draft.contexts.filter(
@@ -1240,12 +1240,12 @@ function Interpretation({
         {showCategory && !typeName && hasTypes && (
           <SelectableChip onClick={onEditType}>Add type</SelectableChip>
         )}
-        {showAccounts && (
+        {(draft.type === "TRANSFER" || draft.type === "INCOME") && (
           <SelectableChip selected={Boolean(accountName)} onClick={onEditAccount}>
-            {accountName ?? "From account"}
+            {draft.type === "INCOME" ? accountName ? `Credited to ${accountName}` : "Choose receiving account" : accountName ?? "From account"}
           </SelectableChip>
         )}
-        {showAccounts && (
+        {draft.type === "TRANSFER" && (
           <SelectableChip selected={Boolean(toAccountName)} onClick={onEditToAccount}>
             {toAccountName ?? "To account"}
           </SelectableChip>
