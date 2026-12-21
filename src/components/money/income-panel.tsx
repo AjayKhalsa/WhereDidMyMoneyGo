@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import { UNCATEGORISED_ID } from "@/lib/domain/categories";
 import { useMoneyText } from "@/lib/hooks/use-privacy";
-import { formatFullDate, formatMonthLabel, previousMonths } from "@/lib/domain/dates";
+import { formatFullDate, formatMonthLabel, formatPaydayEstimate, previousMonths, startOfMonth } from "@/lib/domain/dates";
 import { parseAmountInput } from "@/lib/domain/money";
 import type { IncomeSource } from "@/lib/domain/types";
 import { monthTotals } from "@/lib/engine/analytics";
@@ -43,6 +43,7 @@ export function IncomePanel() {
   const sources = db?.incomeSources ?? [];
   const transactions = personalTransactions;
   const recurring = sources.filter((s) => s.recurring);
+  const payday = typeof cycleStartDay === "number" ? null : cycleStartDay;
 
   const history = [...previousMonths(month, 5, cycleStartDay), month].map((m) => ({
     key: m,
@@ -51,6 +52,24 @@ export function IncomePanel() {
 
   return (
     <>
+      {payday && (
+        <div className="rounded-xl border border-line p-3.5">
+          <dl className="space-y-1.5 text-sm">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+              <dt className="text-ink-secondary">Last salary credited</dt>
+              <dd className="font-medium text-ink">{formatFullDate(startOfMonth(payday.latest, payday))}</dd>
+            </div>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+              <dt className="text-ink-secondary">{payday.today > payday.expected.latest ? "Awaiting salary · estimated window" : "Next payday estimate"}</dt>
+              <dd className="font-medium text-ink">{formatPaydayEstimate(payday.expected)}</dd>
+            </div>
+          </dl>
+          <p className="mt-2 text-xs text-ink-secondary">
+            {payday.expected.sampleSize >= 2 ? `Based on your last ${payday.expected.sampleSize} paydays. ` : "Based on your usual payday. "}
+            Your new cycle starts on the credit date once the salary is in your ledger.
+          </p>
+        </div>
+      )}
       <div className="-mx-3">
         {recurring.map((source) => (
           <MoneyRow
@@ -228,8 +247,8 @@ function IncomeSourceSheet({
           placeholder="0"
         />
         <TextField
-          label="Paid on day"
-          hint="Also sets when your budgeting month starts and ends."
+          label="Usual payday"
+          hint="Used for planning until there’s salary history."
           type="number"
           min={1}
           max={28}

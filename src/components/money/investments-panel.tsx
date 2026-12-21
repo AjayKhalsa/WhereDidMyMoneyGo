@@ -376,7 +376,7 @@ function ContributionSheet({
   const [lastId, setLastId] = useState(investment?.id);
   function suggestedAmount(item: Investment | null) {
     if (!item) return "";
-    const cycle = monthKey(now, cycleStartDay);
+    const cycle = monthKey(indiaNow(now), cycleStartDay);
     const recorded = investmentContributions([item], (db?.transactions ?? []).filter(t => transactionOccurredBy(t, now)), cycle, cycleStartDay)[0]?.contributed ?? 0;
     const remaining = Math.max(0, investmentTarget(item, cycle) - recorded);
     return remaining > 0 ? String(remaining / 100) : "";

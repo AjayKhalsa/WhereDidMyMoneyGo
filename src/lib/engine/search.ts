@@ -1,11 +1,13 @@
+import { indiaNow } from "@/lib/domain/transaction-time";
 import { groupIdOf, UNCATEGORISED_ID } from "@/lib/domain/categories";
 import { CONTEXT_DEFINITIONS } from "@/lib/domain/contexts";
 import { extractTags } from "@/lib/domain/tags";
 import {
+  startOfMonth,
+  type CycleCalendar,
   addMonths,
   endOfMonth,
   monthKey,
-  monthKeyToDate,
   toDateInputValue,
   type MonthKey,
 } from "@/lib/domain/dates";
@@ -78,7 +80,7 @@ export interface SearchContext {
   /** Anchors relative phrases like "last month". */
   now: Date;
   /** Same pay-cycle boundary Home/Insights/Safe-to-spend use for "this month". */
-  cycleStartDay: number;
+  cycleStartDay: CycleCalendar;
 }
 
 const MONTH_NAMES = [
@@ -169,9 +171,9 @@ function dayBounds(start: Date, end: Date): { from: string; to: string } {
 
 function monthBounds(
   key: MonthKey,
-  cycleStartDay: number,
+  cycleStartDay: CycleCalendar,
 ): { from: string; to: string } {
-  const start = monthKeyToDate(key);
+  const start = startOfMonth(key, cycleStartDay);
   const end = endOfMonth(key, cycleStartDay);
   return dayBounds(start, end);
 }
@@ -229,14 +231,14 @@ export function parseSearchQuery(
       {
         phrase: "this month",
         label: "This month",
-        range: () => monthBounds(monthKey(now, cycleStartDay), cycleStartDay),
+        range: () => monthBounds(monthKey(indiaNow(now), cycleStartDay), cycleStartDay),
       },
       {
         phrase: "last month",
         label: "Last month",
         range: () =>
           monthBounds(
-            addMonths(monthKey(now, cycleStartDay), -1, cycleStartDay),
+            addMonths(monthKey(indiaNow(now), cycleStartDay), -1, cycleStartDay),
             cycleStartDay,
           ),
       },

@@ -1,5 +1,5 @@
 import type {Account,Category,Transaction} from '@/lib/domain/types';
-import {formatDayMonth,monthKeyToDate} from '@/lib/domain/dates';
+import { type CycleCalendar, formatDayMonth,monthKeyToDate} from '@/lib/domain/dates';
 import {spendingDrivers} from './spending-drivers';
 import {spendingCalendar} from './spending-calendar';
 import {createCategoryLookup} from '@/lib/domain/categories';
@@ -22,7 +22,7 @@ export interface MoneyStory {
 
 /** A playful presentation of ledger facts. No inferred visits, fabricated
  * transaction clocks, budgets, scores or judgments about good/bad spending. */
-export function moneyReplay(input:{transactions:Transaction[];categories:Category[];accounts:Account[];month:string;cycleStartDay:number;now:Date}) {
+export function moneyReplay(input:{transactions:Transaction[];categories:Category[];accounts:Account[];month:string;cycleStartDay: CycleCalendar;now:Date}) {
   const report=spendingDrivers(input),calendar=spendingCalendar(input);
   const cards:MoneyStory[]=[];
   if(!report.currentRows.length)return cards;

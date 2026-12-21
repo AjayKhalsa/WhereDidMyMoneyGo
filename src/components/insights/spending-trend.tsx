@@ -1,12 +1,12 @@
 "use client";
 import { useState } from 'react';
-import { addMonths } from '@/lib/domain/dates';
+import { type CycleCalendar, addMonths } from '@/lib/domain/dates';
 import type { Transaction } from '@/lib/domain/types';
 import type { SpendingReport } from '@/lib/engine/spending-report';
 import { spendingTrend } from '@/lib/engine/spending-trend';
 import { useMoneyText, usePrivacy } from '@/lib/hooks/use-privacy';
 
-export function SpendingTrend({report, transactions, month, cycleStartDay, onOpen}:{report:SpendingReport;transactions:Transaction[];month:string;cycleStartDay:number;onOpen:(title:string,rows:Transaction[])=>void}) {
+export function SpendingTrend({report, transactions, month, cycleStartDay, onOpen}:{report:SpendingReport;transactions:Transaction[];month:string;cycleStartDay: CycleCalendar;onOpen:(title:string,rows:Transaction[])=>void}) {
   const money=useMoneyText(), {hidden}=usePrivacy();
   const [chosenDate,setChosenDate]=useState('');
   const current=spendingTrend(report.current.transactions,transactions,month,cycleStartDay,report.comparableDays);

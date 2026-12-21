@@ -1,5 +1,5 @@
-import { transactionOccurredBy } from "@/lib/domain/transaction-time";
-import { clampToMonth, daysBetween, monthKey,monthKeyToDate,endOfMonth, type MonthKey } from "@/lib/domain/dates";
+import { indiaNow, transactionOccurredBy } from "@/lib/domain/transaction-time";
+import { startOfMonth, type CycleCalendar, clampToMonth, daysBetween, monthKey,endOfMonth, type MonthKey } from "@/lib/domain/dates";
 import type { Paise, RecurringTransaction, Transaction } from "@/lib/domain/types";
 import {resolveRecurringPayments,overlappingRecurringRules,possibleRecurringPayments} from './recurring-payments';
 import {anniversaryMonth} from './recurring-occurrences';
@@ -117,11 +117,11 @@ export function recurringStatuses(
   transactions: Transaction[],
   month: MonthKey,
   now: Date = new Date(),
-  cycleStartDay = 1,
+  cycleStartDay: CycleCalendar = 1,
 ): RecurringStatus[] {
   const types = new Map(rules.map(r => [r.id, r.type]));
   const actualPayments = transactions.filter(t => t.recurringId && types.get(t.recurringId) === t.type && t.categoryId !== "adjustment" && transactionOccurredBy(t, now));
-  const occurrences=resolveRecurringPayments(rules,transactions,monthKeyToDate(month),endOfMonth(month,cycleStartDay),now);
+  const occurrences=resolveRecurringPayments(rules,transactions,startOfMonth(month, cycleStartDay),endOfMonth(month,cycleStartDay),now);
   const overlapping=overlappingRecurringRules(rules);
 
   const lastByRule = new Map<string, Transaction>();
@@ -171,6 +171,6 @@ export function priceDrift(
 }
 
 /** True when the selected month is the one the user is actually living in. */
-export function isLiveMonth(month: MonthKey, now: Date, cycleStartDay = 1): boolean {
-  return monthKey(now, cycleStartDay) === month;
+export function isLiveMonth(month: MonthKey, now: Date, cycleStartDay: CycleCalendar = 1): boolean {
+  return monthKey(indiaNow(now), cycleStartDay) === month;
 }

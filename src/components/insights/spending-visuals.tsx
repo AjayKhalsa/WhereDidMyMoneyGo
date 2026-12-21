@@ -4,7 +4,7 @@ import { useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { motion, useInView, useReducedMotion } from 'framer-motion';
 import { ArrowUpRight, CreditCard, Landmark, Wallet } from 'lucide-react';
 import type { Transaction } from '@/lib/domain/types';
-import { addMonths, formatDayMonth, monthKeyToDate } from '@/lib/domain/dates';
+import { type CycleCalendar, addMonths, formatDayMonth, monthKeyToDate } from '@/lib/domain/dates';
 import type { spendingDrivers } from '@/lib/engine/spending-drivers';
 import { spendingTrend } from '@/lib/engine/spending-trend';
 import { useMoneyText, useMoneyTextCompact, usePrivacy } from '@/lib/hooks/use-privacy';
@@ -21,7 +21,7 @@ export const PAYMENT_STYLES = [
 ] as const;
 
 export function SpendingPulse({ report, transactions, month, cycleStartDay, now, budgetLimit, savedBudget, onOpen }: {
-  report: Report; transactions: Transaction[]; month: string; cycleStartDay: number; now: Date; budgetLimit: number; savedBudget: boolean;
+  report: Report; transactions: Transaction[]; month: string; cycleStartDay: CycleCalendar; now: Date; budgetLimit: number; savedBudget: boolean;
   onOpen: (title: string, rows: Transaction[]) => void;
 }) {
   const money = useMoneyText(), compact = useMoneyTextCompact(), { hidden } = usePrivacy();

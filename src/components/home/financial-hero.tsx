@@ -6,9 +6,12 @@ import { Eye, EyeOff, Info } from "lucide-react";
 import {
   daysInMonth,
   elapsedDaysInMonth,
+  formatDayMonth,
   formatMonthLabel,
   formatMonthLong,
+  formatPaydayEstimate,
   greetingFor,
+  startOfMonth,
 } from "@/lib/domain/dates";
 import { useFinance } from "@/lib/hooks/use-finance";
 import { usePrivacy, useMoneyText } from "@/lib/hooks/use-privacy";
@@ -64,6 +67,8 @@ export function FinancialHero() {
   const elapsed = elapsedDaysInMonth(now, month, cycleStartDay);
   const totalDays = daysInMonth(month, cycleStartDay);
   const progress = (elapsed / totalDays) * 100;
+  const payday = isCurrentMonth && typeof cycleStartDay !== "number" ? cycleStartDay : null;
+  const salaryOverdue = !!payday && payday.today > payday.expected.latest;
 
   const overspent = safeToSpend.isOverspent;
   const negativeBanks = safeToSpend.cashAccountBalances.filter(({ account, balance }) => account.type === "BANK" && balance < 0);
@@ -90,7 +95,7 @@ export function FinancialHero() {
           <h1 className="text-[17px] font-medium tracking-[-0.01em] text-ink">
             {needsBalanceCheck ? "Safe to spend estimate" : overspent ? "Shortfall after commitments" : "Safe to spend"}
           </h1>
-          {!needsBalanceCheck && !overspent && safeToSpend.dailyAllowance > 0 && isCurrentMonth && (
+          {!needsBalanceCheck && !overspent && !salaryOverdue && safeToSpend.dailyAllowance > 0 && isCurrentMonth && (
             <span className="text-[15px] text-ink-secondary tnum">
               {money(safeToSpend.dailyAllowance)}/day
             </span>
@@ -129,16 +134,22 @@ export function FinancialHero() {
 
       {/* Month progress — quiet context, never the headline. */}
       <div className="mt-6 max-w-md">
-        <div className="mb-1.5 flex items-baseline justify-between">
+        <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-2">
           <span className="text-[12.5px] font-medium text-ink-secondary">
-            {cycleStartDay === 1
+            {payday
+              ? `Since ${formatDayMonth(startOfMonth(month, payday))} · day ${elapsed}`
+              : cycleStartDay === 1
               ? `${formatMonthLong(month)} ${isCurrentMonth ? elapsed : totalDays}`
               : isCurrentMonth
                 ? `${formatMonthLabel(month, cycleStartDay)} · day ${elapsed}`
                 : formatMonthLabel(month, cycleStartDay)}
           </span>
           <span className="text-[12.5px] text-ink-tertiary tnum">
-            {isCurrentMonth
+            {payday ? (
+              <Link href="/money#income" className="font-medium text-ink-secondary underline decoration-line underline-offset-2">
+                {salaryOverdue ? "Awaiting salary" : `Payday est. ${formatPaydayEstimate(payday.expected)}`}
+              </Link>
+            ) : isCurrentMonth
               ? `${safeToSpend.remainingDays} ${safeToSpend.remainingDays === 1 ? "day" : "days"} left`
               : `${totalDays} days`}
           </span>

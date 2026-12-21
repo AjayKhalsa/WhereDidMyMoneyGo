@@ -1,12 +1,12 @@
 import type { Category, Investment, Transaction } from "@/lib/domain/types";
 import { createCategoryLookup } from "@/lib/domain/categories";
-import { addMonths, daysInMonth, elapsedDaysInMonth, monthKeyToDate, previousMonths, toDateInputValue } from "@/lib/domain/dates";
+import { startOfMonth, nextCycleBoundary, type CycleCalendar, daysInMonth, elapsedDaysInMonth, previousMonths, toDateInputValue } from "@/lib/domain/dates";
 import {  transactionOccurredBy } from "@/lib/domain/transaction-time";
 import { monthTotals, monthTransactions } from "./analytics";
 import { investmentMovement, isSpendingActivity, spendingAttribution } from "./spending";
 
 /** Input is the same personal projection used by FinanceContext, never raw bank totals. */
-export interface VisualInput { transactions: Transaction[]; month: string; now: Date; cycleStartDay: number }
+export interface VisualInput { transactions: Transaction[]; month: string; now: Date; cycleStartDay: CycleCalendar }
 
 function period(input: VisualInput) {
   const all = input.transactions.filter(t => transactionOccurredBy(t, input.now));
@@ -23,7 +23,7 @@ export function spendingPace(input: VisualInput & { limit: number }) {
   for (const row of rows) byDay.set(row.date.slice(0, 10), [...(byDay.get(row.date.slice(0, 10)) ?? []), row]);
   let cumulative = 0;
   const points = Array.from({ length: p.days }, (_, i) => {
-    const date = monthKeyToDate(input.month); date.setDate(date.getDate() + i);
+    const date = startOfMonth(input.month,input.cycleStartDay); date.setDate(date.getDate() + i);
     const key = toDateInputValue(date), dayRows = byDay.get(key) ?? [];
     const net = dayRows.reduce((sum, t) => sum + (t.type === "EXPENSE" ? t.amount : -t.amount), 0);
     cumulative += net;
@@ -86,7 +86,7 @@ export function cycleMoneyFlow(input: VisualInput & { categories: Category[]; in
   const difference = resources - outflows;
   if (difference < 0) sources.push({ id: "gap", label: "Gap to income", amount: -difference, kind: "gap", rows: [], explanation: "Net spending and investing exceeded this cycle's recorded income and returned principal. Earlier savings, credit or missing history can explain the gap; this is not a measured loan balance." });
   if (difference > 0) destinations.push({ id: "remaining", label: "Left to allocate", amount: difference, kind: "remaining", rows: [], explanation: "Income and returned principal left after recorded personal spending and investment contributions. Future bills, existing card debt and planned contributions are still commitments. Home shows safe-to-spend after those commitments." });
-  return { sources, destinations, total: Math.max(resources, outflows), remaining: difference, totals: p.totals, from: input.month, to: addMonths(input.month, 1, input.cycleStartDay), elapsed: p.elapsed, days: p.days };
+  return { sources, destinations, total: Math.max(resources, outflows), remaining: difference, totals: p.totals, from: toDateInputValue(startOfMonth(input.month,input.cycleStartDay)), to: toDateInputValue(nextCycleBoundary(input.month,input.cycleStartDay)), elapsed: p.elapsed, days: p.days };
 }
 
 /** Minimum row space keeps touch labels readable; ribbon thickness stays proportional. */

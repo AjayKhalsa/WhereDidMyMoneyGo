@@ -1,5 +1,5 @@
 import type {Category,RecurringTransaction,Transaction} from '@/lib/domain/types';
-import {monthKeyToDate,elapsedDaysInMonth,toDateInputValue,endOfMonth} from '@/lib/domain/dates';
+import { startOfMonth, type CycleCalendar, monthKeyToDate,elapsedDaysInMonth,toDateInputValue,endOfMonth} from '@/lib/domain/dates';
 import {indiaNow,transactionOccurredBy} from '@/lib/domain/transaction-time';
 import {spendingAttribution,spendingSummary} from './spending';
 import {monthlyEquivalent} from './recurring';
@@ -38,7 +38,7 @@ function chargeChange(history:Transaction[],refunded:Set<string|undefined>):Subs
 
 /** Observed spending, scheduled estimates and uncertain overlaps stay separate.
  * No recurring rules, links or transactions are created or modified. */
-export function subscriptionOverview(input:{transactions:Transaction[];rules:RecurringTransaction[];categories:Category[];month:string;cycleStartDay:number;now:Date}){
+export function subscriptionOverview(input:{transactions:Transaction[];rules:RecurringTransaction[];categories:Category[];month:string;cycleStartDay: CycleCalendar;now:Date}){
  const {rules,categories,month,cycleStartDay,now}=input;
  const all=input.transactions.filter(t=>transactionOccurredBy(t,now));
  const meta=spendingAttribution(all);
@@ -46,11 +46,13 @@ export function subscriptionOverview(input:{transactions:Transaction[];rules:Rec
  const serviceFor=(t:Transaction)=>{const rule=t.recurringId?linkedRules.get(t.recurringId):undefined;return serviceIdentity(rule?.description||meta(t).merchant||meta(t).description);};
  const today=monthKeyToDate(indiaNow(now).slice(0,10));
  const elapsed=elapsedDaysInMonth(now,month,cycleStartDay);
- const end=elapsed>0?monthKeyToDate(month):endOfMonth(month,cycleStartDay);
+ const start=startOfMonth(month,cycleStartDay);
+ const periodStart=toDateInputValue(start);
+ const end=elapsed>0?start:endOfMonth(month,cycleStartDay);
  if(elapsed>0)end.setDate(end.getDate()+elapsed-1);
  const periodEnd=toDateInputValue(end);
  const eligible=all.filter(t=>(t.type==='EXPENSE'||t.type==='INCOME'&&t.isRefund)&&t.categoryId!=='adjustment'&&subscriptionCategory(meta(t).categoryId,categories));
- const rows=elapsed>0?eligible.filter(t=>t.date.slice(0,10)>=month&&t.date.slice(0,10)<=periodEnd):[];
+ const rows=elapsed>0?eligible.filter(t=>t.date.slice(0,10)>=periodStart&&t.date.slice(0,10)<=periodEnd):[];
  const active=rules.filter(rule=>rule.isActive&&rule.type==='EXPENSE'&&rule.amount>0&&subscriptionCategory(rule.categoryId,categories));
  const overlaps=overlappingRecurringRules(rules);
  const duplicateGroups:RecurringTransaction[][]=[],seen=new Set<string>();
@@ -94,5 +96,5 @@ export function subscriptionOverview(input:{transactions:Transaction[];rules:Rec
  return {rows,services,actual:spendingSummary(rows,all),active,monthly,annual,overlapMonthly,duplicateGroups,upcoming,candidates,
   expected:upcoming.filter(slot=>slot.status==='expected').reduce((sum,slot)=>sum+slot.rule.amount,0),
   needsReview:upcoming.filter(slot=>slot.status==='review').reduce((sum,slot)=>sum+slot.rule.amount,0),
-  recorded:upcoming.filter(slot=>slot.status==='recorded'),period:{from:month,to:periodEnd},horizon:{from:toDateInputValue(today),to:toDateInputValue(horizonEnd)}};
+  recorded:upcoming.filter(slot=>slot.status==='recorded'),period:{from:periodStart,to:periodEnd},horizon:{from:toDateInputValue(today),to:toDateInputValue(horizonEnd)}};
 }
