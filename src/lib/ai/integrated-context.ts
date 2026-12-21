@@ -2,7 +2,7 @@ import type {Database,Transaction} from '@/lib/domain/types';
 import {transactionOccurredBy} from '@/lib/domain/transaction-time';
 import {createCategoryLookup} from '@/lib/domain/categories';
 import {LENSES} from '@/lib/domain/lenses';
-import {monthKeyToDate,previousMonths,toDateInputValue} from '@/lib/domain/dates';
+import { startOfMonth,type CycleCalendar,previousMonths,toDateInputValue} from '@/lib/domain/dates';
 import {projectMoneyLinks} from '@/lib/engine/money-links';
 import {budgetPerformance} from '@/lib/engine/budgets';
 import {generateInsights,calculateFinancialScore,type Insight,type FinancialScore} from '@/lib/engine/insights';
@@ -19,7 +19,7 @@ function amountLabel(p:Insight):string{
 }
 
 /** Shared server/browser projection. Raw text, contexts and identities remain local. */
-export function buildIntegratedContext(db:Database,month:string,now:Date,cycleStartDay:number,derived?:Derived):AIContext{
+export function buildIntegratedContext(db:Database,month:string,now:Date,cycleStartDay: CycleCalendar,derived?:Derived):AIContext{
  const personal=projectMoneyLinks({transactions:db.transactions,moneyLinks:db.moneyLinks},now).transactions.filter(t=>transactionOccurredBy(t,now)).sort((a,b)=>a.id.localeCompare(b.id));
  const context=buildAIFacts({transactions:personal,categories:db.categories,accounts:db.accounts,month,now,cycleStartDay});
  const targets:NonNullable<AIContext['targets']>=[];
@@ -60,10 +60,10 @@ export function buildIntegratedContext(db:Database,month:string,now:Date,cycleSt
  });
  // Compare the same prefix across history; never present a full month as the current prefix.
  previousMonths(month,3,cycleStartDay).forEach((past,i)=>{
-  const end=monthKeyToDate(past);end.setDate(end.getDate()+report.days);
+  const end=startOfMonth(past,cycleStartDay);end.setDate(end.getDate()+report.days);
   const cutoff=toDateInputValue(end);
   const pastRows=monthTransactions(personal,past,cycleStartDay).filter(t=>t.date.slice(0,10)<cutoff);
-  if(pastRows.length){const t=monthTotals(pastRows,past,cycleStartDay);add(`history_${i}`,`Earlier cycle starting ${past}, compared at the same elapsed prefix`,[metric('Spending',t.spent),metric('Purchases',t.expenseCount,'count'),metric('Investment contributions',t.investmentContributions)],pastRows);}
+  if(pastRows.length){const t=monthTotals(pastRows,past,cycleStartDay);add(`history_${i}`,`Earlier cycle starting ${toDateInputValue(startOfMonth(past,cycleStartDay))}, compared at the same elapsed prefix`,[metric('Spending',t.spent),metric('Purchases',t.expenseCount,'count'),metric('Investment contributions',t.investmentContributions)],pastRows);}
  });
  context.targets=targets;
  const text=JSON.stringify({version:2,month,facts:context.facts,targets});let a=2166136261,b=3335557771;

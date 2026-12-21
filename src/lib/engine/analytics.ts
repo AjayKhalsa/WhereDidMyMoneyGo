@@ -5,6 +5,8 @@ import { isSpendingActivity, isCategoryActivity, investmentMovement, netSpending
 import { actualTransactionTime, indiaNow, transactionOccurredBy } from "@/lib/domain/transaction-time";
 import { groupIdOf, UNCATEGORISED_ID } from "@/lib/domain/categories";
 import {
+  startOfMonth,
+  type CycleCalendar,
   addMonths,
   endOfMonth,
   monthKey,
@@ -44,7 +46,7 @@ export function isExpense(t: Transaction): boolean {
   return t.type === "EXPENSE" && t.amount>0 && t.categoryId !== "adjustment";
 }
 
-export function inMonth(t: Transaction, key: MonthKey, cycleStartDay = 1): boolean {
+export function inMonth(t: Transaction, key: MonthKey, cycleStartDay: CycleCalendar = 1): boolean {
   return reportingCycle(t, cycleStartDay) === key;
 }
 
@@ -58,7 +60,7 @@ export function ofType(
 export function monthTransactions(
   transactions: Transaction[],
   key: MonthKey,
-  cycleStartDay = 1,
+  cycleStartDay: CycleCalendar = 1,
 ): Transaction[] {
   return transactions.filter((t) => inMonth(t, key, cycleStartDay));
 }
@@ -88,7 +90,7 @@ export interface MonthTotals {
 export function monthTotals(
   transactions: Transaction[],
   key: MonthKey,
-  cycleStartDay = 1,
+  cycleStartDay: CycleCalendar = 1,
 ): MonthTotals {
   let income = 0;
   let spent = 0;
@@ -297,7 +299,7 @@ export function monthlySpendHistory(
   transactions: Transaction[],
   key: MonthKey,
   months: number,
-  cycleStartDay = 1,
+  cycleStartDay: CycleCalendar = 1,
 ): { key: MonthKey; amount: Paise }[] {
   return previousMonths(key, months, cycleStartDay).map((m) => ({
     key: m,
@@ -316,7 +318,7 @@ export function averageMonthlySpend(
   transactions: Transaction[],
   key: MonthKey,
   months = 3,
-  cycleStartDay = 1,
+  cycleStartDay: CycleCalendar = 1,
 ): { average: Paise; monthsCounted: number } {
   const history = monthlySpendHistory(transactions, key, months, cycleStartDay);
   const active = history.filter(h => monthTransactions(transactions, h.key, cycleStartDay).some(isSpendingActivity));
@@ -344,7 +346,7 @@ export function compareToAverage(
   key: MonthKey,
   predicate: (t: Transaction) => boolean,
   months = 3,
-  cycleStartDay = 1,
+  cycleStartDay: CycleCalendar = 1,
   includeCredits = false,
 ): ComparisonResult {
   const metadata = spendingAttribution(transactions);
@@ -371,7 +373,7 @@ export function compareToAverage(
 export function monthOverMonthChange(
   transactions: Transaction[],
   key: MonthKey,
-  cycleStartDay = 1,
+  cycleStartDay: CycleCalendar = 1,
 ): ComparisonResult {
   const previous = previousMonths(key, 1, cycleStartDay)[0]!;
   const current = netSpending(monthTransactions(transactions, key, cycleStartDay), transactions);
@@ -401,7 +403,7 @@ export function spendingVelocity(
   transactions: Transaction[],
   key: MonthKey,
   now: Date,
-  cycleStartDay = 1,
+  cycleStartDay: CycleCalendar = 1,
 ): VelocityResult {
   const actualRows = transactions.filter(t => transactionOccurredBy(t, now));
   const spentSoFar = netSpending(monthTransactions(actualRows, key, cycleStartDay), transactions);
@@ -597,12 +599,12 @@ export function spendingConsistency(
   transactions: Transaction[],
   key: MonthKey,
   now: Date,
-  cycleStartDay = 1,
+  cycleStartDay: CycleCalendar = 1,
 ): number {
   const days = elapsedDaysInMonth(now, key, cycleStartDay);
   if (days < 5) return 50;
   const daily = new Array<number>(days).fill(0);
-  const cycleStart = monthKeyToDate(key);
+  const cycleStart = startOfMonth(key, cycleStartDay);
   for (const t of monthTransactions(transactions, key, cycleStartDay)) {
     if (!isExpense(t)) continue;
     const dayIndex = daysBetween(cycleStart, new Date(t.date));
@@ -1059,7 +1061,7 @@ export function investmentContributions(
   investments: Investment[],
   transactions: Transaction[],
   key: MonthKey,
-  cycleStartDay = 1,
+  cycleStartDay: CycleCalendar = 1,
 ): InvestmentBreakdown[] {
   const monthly = monthTransactions(transactions, key, cycleStartDay).filter(
     (t) => t.type === "INVESTMENT",

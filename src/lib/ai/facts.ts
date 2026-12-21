@@ -1,3 +1,4 @@
+import type { CycleCalendar } from "@/lib/domain/dates";
 import type {Account,Category,Transaction} from '@/lib/domain/types';
 import {createCategoryLookup,buildCategorySeed} from '@/lib/domain/categories';
 import {actualTransactionTime,transactionOccurredBy} from '@/lib/domain/transaction-time';
@@ -20,7 +21,7 @@ const count=(label:string,value:number)=>({label,value,unit:'count' as const});
 
 /** Shared arithmetic for server and UI. Names/notes/account IDs are never part
  * of the provider projection; source IDs stay in the authenticated app only. */
-export function buildAIFacts(input:{transactions:Transaction[];categories:Category[];accounts:Account[];month:string;cycleStartDay:number;now:Date}):AIContext {
+export function buildAIFacts(input:{transactions:Transaction[];categories:Category[];accounts:Account[];month:string;cycleStartDay: CycleCalendar;now:Date}):AIContext {
  const all=input.transactions.filter(t=>transactionOccurredBy(t,input.now)).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
  const report=spendingDrivers({...input,transactions:all}),lookup=createCategoryLookup(input.categories),metadata=spendingAttribution(all);
  const facts:AIFact[]=[];

@@ -3,6 +3,7 @@ import {projectMoneyLinks} from "@/lib/engine/money-links";
 import { transactionOccurredBy,indiaNow } from "@/lib/domain/transaction-time";
 import { budgetPerformance } from "@/lib/engine/budgets";
 import { transactionIndex } from "@/lib/engine/transaction-index";
+import { buildSalaryCalendar } from "@/lib/engine/salary-cycle";
 
 import {
   createContext,
@@ -21,6 +22,7 @@ import {
 } from "@/lib/domain/categories";
 import { contextLabel } from "@/lib/domain/contexts";
 import {
+  type CycleCalendar,
   addMonths,
   monthKey,
   type MonthKey,
@@ -84,11 +86,8 @@ export interface FinanceContextValue {
   isCurrentMonth: boolean;
   /** Re-renders every minute so greetings and day counts stay accurate. */
   now: Date;
-  /**
-   * Day of month the budgeting cycle starts on — from the primary income
-   * source's payday, or 1 (plain calendar months) if none is set.
-   */
-  cycleStartDay: number;
+  /** Calendar used consistently for reporting, planning and date filters. */
+  cycleStartDay: CycleCalendar;
 
   categories: CategoryLookup;
   totals: MonthTotals;
@@ -158,17 +157,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     [db?.categories],
   );
 
-  // The primary income source's payday defines the cycle. "Primary" = the
-  // active recurring source created first — array order isn't guaranteed by
-  // either backend (Supabase's query has no ORDER BY, IndexedDB's getAll()
-  // doesn't promise insertion order), so this sorts explicitly rather than
-  // trusting whatever order the rows came back in.
-  const cycleStartDay = useMemo(() => {
-    const primary = (db?.incomeSources ?? [])
-      .filter((s) => s.isActive && s.recurring)
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
-    return primary?.dayOfMonth ?? 1;
-  }, [db?.incomeSources]);
+  const cycleStartDay = useMemo(
+    () => buildSalaryCalendar(db?.incomeSources ?? [], db?.transactions ?? [], now),
+    [db?.incomeSources, db?.transactions, now],
+  );
 
   const value = useMemo<FinanceContextValue>(() => {
     const empty: Database["transactions"] = [];
@@ -291,7 +283,7 @@ export function useDatabase(): Database | null {
 /** Steps the selected month backward/forward, clamped to the present. */
 export function useMonthNavigation() {
   const { month, setMonth, trackCurrentMonth, cycleStartDay, now } = useFinance();
-  const current = monthKey(now, cycleStartDay);
+  const current = monthKey(indiaNow(now), cycleStartDay);
 
   const shift = useCallback(
     (delta: number) => {

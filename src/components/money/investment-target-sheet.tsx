@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useFinance } from "@/lib/hooks/use-finance";
 import { useMoneyText } from "@/lib/hooks/use-privacy";
-import { endOfMonth, formatDayMonth, monthKeyToDate } from "@/lib/domain/dates";
+import { startOfMonth, endOfMonth, formatDayMonth } from "@/lib/domain/dates";
 import { parseAmountInput } from "@/lib/domain/money";
 import { hasCycleTarget, investmentTarget } from "@/lib/domain/investment-targets";
 import type { Investment } from "@/lib/domain/types";
@@ -22,7 +22,7 @@ export function InvestmentTargetSheet({ investmentId, onClose }: { investmentId:
   const [busy, setBusy] = useState(false);
   return <Sheet open onClose={() => { if (!busy) onClose(); }} title="This month's investment target" size="sm">
     <div className="space-y-5 py-1">
-      <p className="text-sm text-ink-secondary">{formatDayMonth(monthKeyToDate(month))}–{formatDayMonth(endOfMonth(month, cycleStartDay))} only. Other cycles use your usual plan.</p>
+      <p className="text-sm text-ink-secondary">{formatDayMonth(startOfMonth(month, cycleStartDay))}–{formatDayMonth(endOfMonth(month, cycleStartDay))} only. Other cycles use your usual plan.</p>
       <SelectField label="Investment" value={selectedId} disabled={busy} onChange={e => setSelectedId(e.target.value)}>
         {db?.investments.filter(i => i.isActive).map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
       </SelectField>

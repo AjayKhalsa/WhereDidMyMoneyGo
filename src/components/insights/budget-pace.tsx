@@ -3,12 +3,12 @@
 import { useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { useMoneyText, useMoneyTextCompact, usePrivacy } from "@/lib/hooks/use-privacy";
-import { formatDayMonth, monthKeyToDate } from "@/lib/domain/dates";
+import { startOfMonth, type CycleCalendar, formatDayMonth, monthKeyToDate } from "@/lib/domain/dates";
 import { spendingPace } from "@/lib/engine/money-visuals";
 import type { Transaction } from "@/lib/domain/types";
 
 export function BudgetPace({ transactions, month, cycleStartDay, now, limit, saved, onOpen }: {
-  transactions: Transaction[]; month: string; cycleStartDay: number; now: Date; limit: number; saved: boolean;
+  transactions: Transaction[]; month: string; cycleStartDay: CycleCalendar; now: Date; limit: number; saved: boolean;
   onOpen: (title: string, rows: Transaction[]) => void;
 }) {
   const money = useMoneyText(), compact = useMoneyTextCompact(), { hidden } = usePrivacy();
@@ -38,7 +38,7 @@ export function BudgetPace({ transactions, month, cycleStartDay, now, limit, sav
         {selected && <><line x1={x(selected.day)} x2={x(selected.day)} y1="18" y2="189" stroke="var(--color-accent)" opacity=".25"/><circle cx={x(selected.day)} cy={y(selected.ideal)} r="3" fill="var(--color-surface)" stroke="currentColor" opacity=".65"/><circle cx={x(selected.day)} cy={y(selected.actual ?? 0)} r="4" fill="var(--color-accent)" stroke="var(--color-surface)" strokeWidth="2"/></>}
         <text x="48" y="214" fontSize="13" fill="currentColor">Start</text><text x="408" y="214" textAnchor="end" fontSize="13" fill="currentColor">Day {report.days}</text>
       </svg>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-secondary"><span>● Recorded spending</span><span>┄ Even budget pace</span><span>{formatDayMonth(monthKeyToDate(month))}–{formatDayMonth(monthKeyToDate(report.points.at(-1)!.date))} · day {report.elapsed} of {report.days}</span></div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-secondary"><span>● Recorded spending</span><span>┄ Even budget pace</span><span>{formatDayMonth(startOfMonth(month, cycleStartDay))}–{formatDayMonth(monthKeyToDate(report.points.at(-1)!.date))} · day {report.elapsed} of {report.days}</span></div>
     </>}
     <p className={`text-sm font-medium ${above ? "text-warning" : "text-positive"}`}>
       {report.elapsed === 0 ? "This cycle has not started." : limit === 0 ? `${money(report.spending)} recorded against a zero spending allowance.` : report.difference === 0 ? "Spending matches the budget pace." : `${money(Math.abs(report.difference))} ${above ? "above" : "below"} budget pace${report.elapsed === report.days ? " at cycle end" : " so far"}.`}

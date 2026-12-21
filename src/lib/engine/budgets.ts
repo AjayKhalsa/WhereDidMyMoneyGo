@@ -3,7 +3,7 @@ import {transactionOccurredBy} from '@/lib/domain/transaction-time';
 import { cycleInvestmentTotal, hasCycleTarget } from "@/lib/domain/investment-targets";
 import type { Database, Transaction } from "@/lib/domain/types";
 import { monthTransactions } from "./analytics";
-import { daysInMonth, elapsedDaysInMonth, addMonths, monthKeyToDate } from "@/lib/domain/dates";
+import { startOfMonth, type CycleCalendar, daysInMonth, elapsedDaysInMonth, addMonths } from "@/lib/domain/dates";
 
 export interface BudgetBucket {
   id: string;
@@ -47,7 +47,7 @@ export function validateBudget(plan: BudgetPlan): string | null {
   if (new Set(ids).size!==ids.length) return "Each category can be mapped to only one budget.";
   return null;
 }
-export function budgetPerformance(db: Database, month: string, now: Date, cycleStartDay = 1) {
+export function budgetPerformance(db: Database, month: string, now: Date, cycleStartDay: CycleCalendar = 1) {
   const plan = planFor(db.profile.budgetPlans, month);
   const investmentOverride = db.investments.some(i => i.isActive && hasCycleTarget(i, month));
   const investmentTarget = investmentOverride ? cycleInvestmentTotal(db.investments, month) : plan.investment;
@@ -106,15 +106,15 @@ export function normalizeBudget(plan: BudgetPlan): BudgetPlan {
 }
 
 /** Compare the same number of days using today's mappings on both periods. */
-export function compareBudgets(db: Database, month: string, now: Date, cycleStartDay=1,
+export function compareBudgets(db: Database, month: string, now: Date, cycleStartDay: CycleCalendar = 1,
   current=budgetPerformance(db,month,now,cycleStartDay)) {
   const priorMonth=addMonths(month,-1,cycleStartDay);
-  const start=monthKeyToDate(priorMonth);
+  const start=startOfMonth(priorMonth, cycleStartDay);
   const matchedDays=Math.min(current.elapsed,daysInMonth(priorMonth,cycleStartDay));
   const cutoff=new Date(start.getFullYear(),start.getMonth(),start.getDate()+Math.max(0,matchedDays-1),23,59,59,999);
   const prior=budgetPerformance({...db,profile:{...db.profile,budgetPlans:[{...current.plan,effectiveFrom:"0000-01-01"}]}},priorMonth,cutoff,cycleStartDay);
   // Shorter prior months require matching the current side to the same span too.
-  const currentStart=monthKeyToDate(month);
+  const currentStart=startOfMonth(month, cycleStartDay);
   const currentCutoff=new Date(currentStart.getFullYear(),currentStart.getMonth(),currentStart.getDate()+Math.max(0,matchedDays-1),23,59,59,999);
   const matched=currentCutoff<now?budgetPerformance(db,month,currentCutoff,cycleStartDay):current;
   const hasPrior=prior.buckets.some(b=>b.transactionIds.length>0);

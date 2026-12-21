@@ -5,6 +5,7 @@ import { actualTransactionTime, transactionOccurredBy } from "@/lib/domain/trans
 import { groupIdOf } from "@/lib/domain/categories";
 import { contextLabel } from "@/lib/domain/contexts";
 import {
+  type CycleCalendar,
   formatMonthLabel,
   previousMonths,
   type MonthKey,
@@ -106,7 +107,7 @@ export interface InsightInput {
   investments: Investment[];
   month: MonthKey;
   now: Date;
-  cycleStartDay: number;
+  cycleStartDay: CycleCalendar;
   groupLabel: (groupId: string) => string;
   groupFor?: (categoryId: string) => string;
 }

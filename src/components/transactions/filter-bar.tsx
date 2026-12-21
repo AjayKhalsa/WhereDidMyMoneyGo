@@ -1,9 +1,10 @@
 "use client";
+import { indiaNow } from "@/lib/domain/transaction-time";
 
 import { Search, X } from "lucide-react";
 import { CONTEXT_DEFINITIONS, contextLabel } from "@/lib/domain/contexts";
 import { savedTags } from "@/lib/domain/tags";
-import { endOfMonth, monthKey, monthKeyToDate, toDateInputValue } from "@/lib/domain/dates";
+import { startOfMonth, addMonths, type CycleCalendar, endOfMonth, monthKey, toDateInputValue } from "@/lib/domain/dates";
 import type { TransactionType } from "@/lib/domain/types";
 import type { ParsedTerm, TransactionFilter } from "@/lib/engine/search";
 import { useFinance } from "@/lib/hooks/use-finance";
@@ -32,7 +33,7 @@ const RANGE_OPTIONS: { value: RangePreset; label: string }[] = [
 export function rangeToFilter(
   preset: RangePreset,
   now: Date,
-  cycleStartDay = 1,
+  cycleStartDay: CycleCalendar = 1,
 ): Pick<TransactionFilter, "from" | "to"> {
   if (preset === "all") return {};
   if (preset === "year") {
@@ -42,16 +43,10 @@ export function rangeToFilter(
     };
   }
   const monthsBack = preset === "quarter" ? 2 : 0;
-  const thisCycle = monthKey(now, cycleStartDay);
-  const startKey =
-    monthsBack === 0
-      ? thisCycle
-      : monthKey(
-          new Date(now.getFullYear(), now.getMonth() - monthsBack, 1),
-          cycleStartDay,
-        );
+  const thisCycle = monthKey(indiaNow(now), cycleStartDay);
+  const startKey = addMonths(thisCycle, -monthsBack, cycleStartDay);
   return {
-    from: toDateInputValue(monthKeyToDate(startKey)),
+    from: toDateInputValue(startOfMonth(startKey, cycleStartDay)),
     to: toDateInputValue(endOfMonth(thisCycle, cycleStartDay)),
   };
 }

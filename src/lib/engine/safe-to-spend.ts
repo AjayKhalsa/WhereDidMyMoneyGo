@@ -5,10 +5,11 @@ import {salaryTimingAdjustments} from './salary-cycle';
 import {resolveRecurringPayments} from './recurring-payments';
 import { transactionOccurredBy,indiaNow } from "@/lib/domain/transaction-time";
 import {
+  startOfMonth,
+  type CycleCalendar,
   daysBetween,
   endOfMonth,
   monthKey,
-  monthKeyToDate,
   toDateInputValue,
   remainingDaysInMonth,
   type MonthKey,
@@ -142,7 +143,7 @@ export interface SafeToSpendInput {
   goals: Goal[];
   month: MonthKey;
   now: Date;
-  cycleStartDay: number;
+  cycleStartDay: CycleCalendar;
 }
 
 /** Net expected pay: gross minus the deductions that never reach the bank. */
@@ -166,15 +167,15 @@ export function upcomingRecurring(
   transactions: Transaction[],
   month: MonthKey,
   now: Date,
-  cycleStartDay = 1,
+  cycleStartDay: CycleCalendar = 1,
 ): { rule: RecurringTransaction; dueDate: Date; amount: Paise }[] {
-  const cycleStart = monthKeyToDate(month);
+  const cycleStart = startOfMonth(month, cycleStartDay);
   const cycleEnd = endOfMonth(month, cycleStartDay);
   const isCurrentCycle = monthKey(indiaNow(now), cycleStartDay) === month;
   // Viewing the live cycle: anything before "now" already passed without
   // being charged. Viewing a past/future cycle: nothing is filtered out —
   // every rule "still due" inside that cycle window counts.
-  const cutoff = isCurrentCycle ? now : cycleStart;
+  const cutoff = isCurrentCycle ? new Date(indiaNow(now)) : cycleStart;
 
   return resolveRecurringPayments(recurring,transactions,cycleStart,cycleEnd,now)
     .filter(slot=>!slot.transaction&&daysBetween(cutoff,slot.dueDate)>=0)
@@ -186,7 +187,7 @@ export function remainingPlannedInvestments(
   investments: Investment[],
   transactions: Transaction[],
   month: MonthKey,
-  cycleStartDay = 1,
+  cycleStartDay: CycleCalendar = 1,
 ): Paise {
   const monthly = monthTransactions(transactions, month, cycleStartDay).filter(
     (t) => t.type === "INVESTMENT",
@@ -212,7 +213,7 @@ export function goalAllocations(
   goals: Goal[],
   transactions: Transaction[],
   month: MonthKey,
-  cycleStartDay = 1,
+  cycleStartDay: CycleCalendar = 1,
 ): Paise {
   const monthly = monthTransactions(transactions, month, cycleStartDay).filter(
     (t) => t.type === "TRANSFER" && t.goalId,
@@ -258,7 +259,13 @@ export function calculateSafeToSpend(
   const projection=projectMoneyLinks({transactions:input.transactions,moneyLinks:input.moneyLinks},now);
   const personalTransactions=projection.transactions.filter(t=>transactionOccurredBy(t,now));
   const heldNow=projection.held;
-  const heldBefore=projectMoneyLinks({transactions:input.transactions,moneyLinks:input.moneyLinks},new Date(new Date(month+"T00:00:00").getTime()-1)).held;
+  const start = toDateInputValue(startOfMonth(month, cycleStartDay));
+  const end = toDateInputValue(endOfMonth(month, cycleStartDay));
+  const heldBefore=projectMoneyLinks({transactions:input.transactions,moneyLinks:input.moneyLinks},new Date(new Date(start+"T00:00:00+05:30").getTime()-1)).held;
+  const periodEnd = new Date(end + "T23:59:59.999+05:30");
+  const heldAtEnd = periodEnd < now
+    ? projectMoneyLinks({transactions:input.transactions,moneyLinks:input.moneyLinks},periodEnd).held
+    : heldNow;
   const rawTotals=monthTotals(transactions,month,cycleStartDay);
   const totals = monthTotals(personalTransactions, month, cycleStartDay);
 
@@ -307,14 +314,13 @@ export function calculateSafeToSpend(
   // reduce net invested. Compare this operating delta with the position
   // endpoints; adjustments or incomplete account coverage can differ.
   const salaryTiming=salaryTimingAdjustments(transactions,month,cycleStartDay);
-  const linkTimingAdjustment=(rawTotals.income-rawTotals.spent)-(totals.income-totals.spent)-(heldNow-heldBefore);
+  const linkTimingAdjustment=(rawTotals.income-rawTotals.spent)-(totals.income-totals.spent)-(heldAtEnd-heldBefore);
   const monthlySurplus = totals.income - salaryTiming.difference - totals.invested - totals.spent + linkTimingAdjustment;
 
-  const priorTransactions = transactions.filter(t => t.date.slice(0,10) < month);
+  const priorTransactions = transactions.filter(t => t.date.slice(0,10) < start);
   const positionAtCycleStart = netPosition(accounts, priorTransactions)-heldBefore;
-  const periodEnd = endOfMonth(month, cycleStartDay);
-  const positionRows = transactions.filter(t => t.date.slice(0,10) <= toDateInputValue(periodEnd));
-  const positionNow = netPosition(accounts, positionRows)-heldNow;
+  const positionRows = transactions.filter(t => t.date.slice(0,10) <= end);
+  const positionNow = netPosition(accounts, positionRows)-heldAtEnd;
   const cardDebtCleared = Math.max(
     0,
     cardDebtOf(accounts, priorTransactions) - cardDebtOf(accounts, positionRows),
@@ -322,7 +328,7 @@ export function calculateSafeToSpend(
 
   const remainingDays = remainingDaysInMonth(now, month, cycleStartDay);
   const dailyAllowance =
-    safeAmount > 0 ? Math.floor(safeAmount / remainingDays) : 0;
+    safeAmount > 0 && remainingDays > 0 ? Math.floor(safeAmount / remainingDays) : 0;
 
   const velocity = spendingVelocity(personalTransactions, month, now, cycleStartDay);
   const projectedRemainingSpend = Math.max(0, velocity.perDay) * Math.max(0, remainingDays - 1);
@@ -388,7 +394,7 @@ export function calculateSafeToSpend(
       label: "Income this month",
       amount: totals.income,
       direction: "add",
-      hint: "Income assigned to this cycle, including salary received early",
+      hint: typeof cycleStartDay === "number" ? "Income assigned to this cycle, including salary received early" : "Income received in this pay cycle",
     },
     ...(salaryTiming.receivedBefore>0?[{
       id:'salary-before-cycle',label:'Salary received before this cycle',amount:salaryTiming.receivedBefore,direction:'subtract' as const,

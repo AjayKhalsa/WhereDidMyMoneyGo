@@ -1,12 +1,14 @@
+import { indiaNow } from "@/lib/domain/transaction-time";
 import { spendingAttribution, isSpendingActivity, isCategoryActivity, spendingSummary } from "./spending";
 import { createCategoryLookup } from "@/lib/domain/categories";
 import { contextLabel } from "@/lib/domain/contexts";
 import {
+  startOfMonth,
+  elapsedDaysInMonth,
+  type CycleCalendar,
   addMonths,
-  daysBetween,
   endOfMonth,
   monthKey,
-  monthKeyToDate,
   toDateInputValue,
   type MonthKey,
 } from "@/lib/domain/dates";
@@ -63,7 +65,7 @@ export function spendingReport(
   options: SpendingFilter & {
     month: MonthKey;
     now: Date;
-    cycleStartDay: number;
+    cycleStartDay: CycleCalendar;
     dimension: SpendingDimension;
     /** Categorized cash flow includes explicit same-category credits, not all income. */
     includeCredits?: boolean;
@@ -85,13 +87,12 @@ export function spendingReport(
     );
   };
   const previousMonth = addMonths(options.month, -1, options.cycleStartDay);
-  const currentStart = monthKeyToDate(options.month);
-  const live = monthKey(options.now, options.cycleStartDay) === options.month;
+  const live = monthKey(indiaNow(options.now), options.cycleStartDay) === options.month;
   const comparableDays = live
-    ? daysBetween(currentStart, options.now) + 1
+    ? elapsedDaysInMonth(options.now, options.month, options.cycleStartDay)
     : null;
   const period = (key: MonthKey) => {
-    const start = monthKeyToDate(key);
+    const start = startOfMonth(key, options.cycleStartDay);
     const end = endOfMonth(key, options.cycleStartDay);
     if (comparableDays !== null) {
       const cutoff = new Date(start);

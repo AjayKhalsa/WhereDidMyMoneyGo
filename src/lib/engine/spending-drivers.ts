@@ -1,5 +1,5 @@
 import type {Account,Category,Transaction} from '@/lib/domain/types';
-import {addMonths,daysInMonth,elapsedDaysInMonth,monthKeyToDate,toDateInputValue} from '@/lib/domain/dates';
+import { startOfMonth, type CycleCalendar, addMonths,daysInMonth,elapsedDaysInMonth,toDateInputValue} from '@/lib/domain/dates';
 import {transactionOccurredBy} from '@/lib/domain/transaction-time';
 import {createCategoryLookup} from '@/lib/domain/categories';
 import {isSpendingActivity,spendingAttribution,spendingSummary} from './spending';
@@ -16,7 +16,7 @@ export interface MerchantSpend {
 
 /** Recorded consumption only. Comparisons use equal prefixes of pay cycles;
  * refunds remain on their posting dates and inherit linked purchase metadata. */
-export function spendingDrivers(input:{transactions:Transaction[];categories:Category[];accounts:Account[];month:string;cycleStartDay:number;now:Date}){
+export function spendingDrivers(input:{transactions:Transaction[];categories:Category[];accounts:Account[];month:string;cycleStartDay: CycleCalendar;now:Date}){
  const {month,cycleStartDay,now}=input;
  const all=input.transactions.filter(t=>transactionOccurredBy(t,now));
  const metadata=spendingAttribution(all),lookup=createCategoryLookup(input.categories);
@@ -26,7 +26,7 @@ export function spendingDrivers(input:{transactions:Transaction[];categories:Cat
  const previousMonth=addMonths(month,-1,cycleStartDay);
  const days=Math.min(elapsed,daysInMonth(previousMonth,cycleStartDay));
  const range=(key:string,length:number)=>{
-  const end=monthKeyToDate(key);end.setDate(end.getDate()+Math.max(0,length)-1);
+  const end=startOfMonth(key,cycleStartDay);end.setDate(end.getDate()+Math.max(0,length)-1);
   return {from:key,to:toDateInputValue(end)};
  };
  const within=(key:string,length:number)=>{

@@ -1,5 +1,5 @@
 import type { Account, CreditCardDetail, Goal, MoneyLink, Paise, Transaction } from '@/lib/domain/types';
-import { addMonths, daysInMonth, elapsedDaysInMonth, monthKey, previousMonths, toDateInputValue } from '@/lib/domain/dates';
+import { startOfMonth, nextCycleBoundary, type CycleCalendar, addMonths, daysInMonth, elapsedDaysInMonth, monthKey, previousMonths, toDateInputValue } from '@/lib/domain/dates';
 import { indiaNow, transactionOccurredBy } from '@/lib/domain/transaction-time';
 import { formatMoney } from '@/lib/domain/money';
 import { creditCardOutstanding, liquidBalance, monthTotals, summariseCardBilling } from './analytics';
@@ -19,7 +19,7 @@ export interface FinancialScore {
 export interface ScoreInput {
   /** Original ledger: personal reporting and account balances are derived separately. */
   transactions: Transaction[]; accounts: Account[]; creditCards: CreditCardDetail[];
-  moneyLinks?: MoneyLink[]; month: string; now: Date; cycleStartDay: number;
+  moneyLinks?: MoneyLink[]; month: string; now: Date; cycleStartDay: CycleCalendar;
   /** Legacy callers may supply these; optional plans/estimates do not affect v2. */
   goals?: Goal[]; consistency?: number; incomeBasis?: Paise;
   netWorthNow?: Paise; netWorthAtCycleStart?: Paise;
@@ -31,7 +31,8 @@ const rating = (n:number):ScoreRating => n>=80?'Excellent':n>=62?'Good':n>=42?'F
 /** A transparent ledger indicator, not a credit score or proof of complete accounts. */
 export function calculateFinancialScore(input: ScoreInput): FinancialScore {
   const { month, now, cycleStartDay, accounts, creditCards } = input;
-  const next = addMonths(month,1,cycleStartDay);
+  const next = toDateInputValue(nextCycleBoundary(month,cycleStartDay));
+  const cycleStart = toDateInputValue(startOfMonth(month,cycleStartDay));
   const end = new Date(new Date(`${next}T00:00:00+05:30`).getTime()-1);
   const cutoff = new Date(Math.min(now.getTime(),end.getTime()));
   const asOf = indiaNow(cutoff).slice(0,10);
@@ -44,10 +45,10 @@ export function calculateFinancialScore(input: ScoreInput): FinancialScore {
   const closed = month < monthKey(indiaNow(now),cycleStartDay);
   const keys = closed ? [...previousMonths(month,2,cycleStartDay),month] : previousMonths(month,3,cycleStartDay);
   const firstDay = personal.filter(t=>t.categoryId!=='adjustment'&&['INCOME','EXPENSE'].includes(t.type)).map(t=>t.date.slice(0,10)).sort()[0];
-  let samples = keys.filter(key=>firstDay && firstDay<=key).map(key=>monthTotals(personal,key,cycleStartDay)).filter(t=>t.income>0||t.expenseCount>0);
+  let samples = keys.filter(key=>firstDay && firstDay<=toDateInputValue(startOfMonth(key,cycleStartDay))).map(key=>monthTotals(personal,key,cycleStartDay)).filter(t=>t.income>0||t.expenseCount>0);
   let partial = false;
   // With no closed history, show an explicitly provisional estimate after a week.
-  if (!samples.length && !closed && month<=asOf && elapsedDaysInMonth(cutoff,month,cycleStartDay)>=7) {
+  if (!samples.length && !closed && cycleStart<=asOf && elapsedDaysInMonth(cutoff,month,cycleStartDay)>=7) {
     const current = monthTotals(personal,month,cycleStartDay);
     if (current.income>0&&current.expenseCount>0) { samples=[current]; partial=true; }
   }
@@ -58,7 +59,7 @@ export function calculateFinancialScore(input: ScoreInput): FinancialScore {
   const cards = accounts.filter(a=>a.type==='CREDIT_CARD'&&(a.isActive||creditCardOutstanding(rows,a.id)>0));
   const cashAccounts = accounts.filter(a=>a.isActive&&['BANK','CASH'].includes(a.type));
   const balancesUsable = cashAccounts.length>0 && cashAccounts.every(a=>(!a.openingBalanceAsOf||a.openingBalanceAsOf<=asOf)&&!balanceVerification(a,originalRows).predatesOpening);
-  const unverifiedCash = cashAccounts.some(a=>{const check=balanceVerification(a,originalRows);return check.status!=='verified'||!check.checkpoint||check.checkpoint.asOf>asOf||check.checkpoint.asOf<addMonths(month,-1,cycleStartDay);});
+  const unverifiedCash = cashAccounts.some(a=>{const check=balanceVerification(a,originalRows);return check.status!=='verified'||!check.checkpoint||check.checkpoint.asOf>asOf||check.checkpoint.asOf<toDateInputValue(startOfMonth(addMonths(month,-1,cycleStartDay),cycleStartDay));});
   const missingAccounts = rows.some(t=>t.amount>0&&!t.accountId&&t.categoryId!=='adjustment');
   const cardDebt = cards.reduce((n,a)=>n+creditCardOutstanding(rows,a.id),0);
   const availableCash = Math.max(0,liquidBalance(accounts,rows)-cardDebt-projection.held);
@@ -98,7 +99,7 @@ export function calculateFinancialScore(input: ScoreInput): FinancialScore {
   const active=factors.filter(f=>f.score!==null);
   const weight=active.reduce((n,f)=>n+f.weight,0);
   for(const f of factors)f.weight=f.score===null?0:f.weight/weight;
-  const enough=retained!==null&&runway!==null&&month<=asOf;
+  const enough=retained!==null&&runway!==null&&cycleStart<=asOf;
   const score=enough?Math.round(active.reduce((n,f)=>n+f.score!*f.weight,0)):null;
   const weakest=[...active].sort((a,b)=>(100-b.score!)*b.weight-(100-a.score!)*a.weight)[0];
   const caveats=['Based on recorded activity, not proof of complete statement coverage.'];

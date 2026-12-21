@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {isSalaryIncome,reportingCycle,salaryTimingAdjustments} from '@/lib/engine/salary-cycle';
+import {buildSalaryCalendar,isSalaryIncome,reportingCycle,salaryTimingAdjustments} from '@/lib/engine/salary-cycle';
+import {endOfMonth,monthKey,startOfMonth,toDateInputValue} from '@/lib/domain/dates';
+import {indiaNow} from '@/lib/domain/transaction-time';
+import {spendingCalendar} from '@/lib/engine/spending-calendar';
+import {parseSearchQuery} from '@/lib/engine/search';
 import {accountBalance,monthTotals,monthTransactions} from '@/lib/engine/analytics';
 import {calculateSafeToSpend} from '@/lib/engine/safe-to-spend';
 import {incomeEvidence} from '@/lib/engine/income-evidence';
@@ -57,4 +61,55 @@ test('date-only salary on the cycle start does not become opening cash in anothe
  const safe=calculateSafeToSpend({transactions:rows,accounts:[makeAccount({id:'bank',openingBalance:0})],incomeSources:[],investments:[],recurring:[],goals:[],month:'2026-10-24',cycleStartDay:24,now:new Date('2026-11-06T12:00:00Z')});
  assert.equal(safe.positionAtCycleStart,0);assert.equal(safe.positionNow,rs(1000));assert.equal(safe.monthlySurplus,rs(1000));assert.equal(safe.positionDifference,0);
  assert.deepEqual(salaryTimingAdjustments(rows,'2026-10-01',1),{receivedBefore:0,assignedNext:0,difference:0});
+});
+
+test('early payroll opens the new cycle and moves same-day activity across all reports', () => {
+  const december = salary('2026-12-21', 140_000);
+  december.description = 'NEFT Cr-ICIC0000104-SAL DEC 26 AN EXAMPLE EMPLOYER';
+  december.date = '2026-12-21';
+  const eve = expense({ date: '2026-12-20', amount: rs(1000), accountId: 'bank' });
+  const today = expense({ date: '2026-12-21', amount: rs(2000), accountId: 'bank' });
+  const rows = [
+    ...['2026-07-24', '2026-08-25', '2026-09-25', '2026-10-22', '2026-11-23'].map(date => salary(date)),
+    income({ date: '2026-12-09', description: 'NEFT from AN EXAMPLE EMPLOYER', amount: rs(30_000) }),
+    december, eve, today,
+  ];
+  const now = new Date('2026-12-21T02:30:00Z');
+  const sources = [makeIncomeSource()];
+  const calendar = buildSalaryCalendar(sources, rows, now);
+  assert.ok(typeof calendar !== 'number');
+  const month = monthKey(indiaNow(now), calendar);
+  assert.equal(month, '2026-12-24'); // Existing budget and investment plan key.
+  assert.equal(toDateInputValue(startOfMonth(month, calendar)), '2026-12-21');
+  assert.equal(toDateInputValue(endOfMonth('2026-11-24', calendar)), '2026-12-20');
+  assert.deepEqual(calendar.expected, { earliest: '2027-01-21', latest: '2027-01-25', sampleSize: 6 });
+  assert.deepEqual(monthTransactions(rows, month, calendar).map(t => t.id), [december.id, today.id]);
+  assert.ok(monthTransactions(rows, '2026-11-24', calendar).includes(eve));
+  const bank = makeAccount({id: 'bank', openingBalance: 0});
+  const report = spendingCalendar({ transactions: rows, accounts: [bank], month, now, cycleStartDay: calendar });
+  assert.equal(report.from, '2026-12-21');
+  assert.equal(report.summary.spending, today.amount);
+  const search = parseSearchQuery('this month', { accounts: [bank], categories: [], now, cycleStartDay: calendar });
+  assert.equal(search.filter.from, '2026-12-21');
+  const safe = calculateSafeToSpend({transactions: rows, accounts: [bank], incomeSources: sources, investments: [], recurring: [], goals: [], month, now, cycleStartDay: calendar});
+  assert.equal(safe.positionDifference, 0);
+  assert.equal(safe.monthlySurplus, december.amount - today.amount);
+});
+
+test('the forecast cannot roll the cycle, and a late salary opens it only once', () => {
+  const sources = [makeIncomeSource()];
+  const december = salary('2026-12-21');
+  const late = income({ description: 'NEFT SAL JAN 27 AN EXAMPLE EMPLOYER', date: '2027-02-01' });
+  const friend = income({ description: 'Dinner share', date: '2027-01-25' });
+  const bonus = income({ description: 'Salary bonus', categoryId: 'income.salary', date: '2027-01-18' });
+  const extra = income({ description: 'NEFT SAL JAN 27 AN EXAMPLE EMPLOYER', date: '2027-02-03' });
+  const rows = [december, late, friend, bonus, extra];
+  const waiting = buildSalaryCalendar(sources, rows, new Date('2027-01-28T12:00:00Z'));
+  assert.equal(monthKey('2027-01-28', waiting), '2026-12-24');
+  assert.equal(toDateInputValue(endOfMonth('2026-12-24', waiting)), '2027-01-28');
+  const posted = buildSalaryCalendar(sources, rows, new Date('2027-02-04T12:00:00Z'));
+  assert.equal(toDateInputValue(endOfMonth('2026-12-24', posted)), '2027-01-31');
+  assert.equal(monthKey('2027-02-01', posted), '2027-01-24');
+  assert.equal(monthKey('2027-02-03', posted), '2027-01-24');
+  assert.equal(toDateInputValue(startOfMonth('2027-01-24', posted)), '2027-02-01');
 });

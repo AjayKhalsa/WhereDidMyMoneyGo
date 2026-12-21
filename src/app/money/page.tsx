@@ -112,6 +112,7 @@ export default function MoneyPage() {
 
         <DisclosurePanel
           title="Income"
+          anchor="income"
           summary={
             income > 0 ? (
               <SummaryFigure value={income} suffix="/month" />
