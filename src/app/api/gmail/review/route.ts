@@ -17,20 +17,37 @@ export async function POST(request: NextRequest) {
       if (result.error) throw result.error;
       return json({ status: "ignored" });
     }
-    const candidateCheck = await db.from('gmail_messages').select('candidate').eq('user_id', user.id).eq('message_id', body.messageId).maybeSingle();
+    const candidateCheck = await db.from('gmail_messages').select('candidate,category_review,reason').eq('user_id', user.id).eq('message_id', body.messageId).maybeSingle();
     if (candidateCheck.error) throw candidateCheck.error;
     if (isInvestmentNotice(candidateCheck.data?.candidate)) throw new GmailError("This confirms investment units, not a bank debit. Verify the cash payment before recording or linking it.");
+    const receipt = candidateCheck.data;
+    if (receipt?.candidate && isInvestmentDebit(receipt.candidate as Alert)) {
+      const match = body.action === "match" && typeof body.existingTransactionId === "string";
+      const log = body.action === "log" && body.type === "INVESTMENT" && typeof body.investmentId === "string";
+      if (typeof body.accountId !== "string" || (!match && !log) || receipt.category_review) {
+        throw new GmailError("Choose a bank account and investment holding, or link an existing investment.");
+      }
+      const result = await db.rpc("gmail_commit_investment", {
+        p_user: user.id, p_message: body.messageId, p_account: body.accountId,
+        p_investment: log ? body.investmentId : null, p_existing: match ? body.existingTransactionId : null,
+        p_separate: log && body.allowDuplicate === true,
+      });
+      if (result.error) throw new GmailError("Could not save this investment. Refresh and try again.", 409);
+      if (result.data === "review") {
+        const updated = await db.from("gmail_messages").select("reason").eq("user_id", user.id).eq("message_id", body.messageId).maybeSingle();
+        throw new GmailError(updated.data?.reason !== receipt.reason && updated.data?.reason
+          ? updated.data.reason : "Check the bank account, holding and any matching ledger entry before saving.", 409);
+      }
+      return json({ status: result.data });
+    }
     if (body.action === "match" && typeof body.existingTransactionId === "string" && typeof body.accountId === "string") {
       const result = await db.rpc("gmail_match_existing", { p_user: user.id, p_message: body.messageId,
         p_account: body.accountId, p_transaction: body.existingTransactionId });
       if (result.error || result.data === "review") throw new GmailError("The chosen entry does not match this alert. Check the account, direction, date and amount.", 409);
       return json({ status: result.data });
     }
-    if (body.action === "log" && candidateCheck.data?.candidate && isInvestmentDebit(candidateCheck.data.candidate as Alert)) throw new GmailError("This bank debit is investment-related. Record it as Invested and link that entry; do not log it as consumption.");
     if (body.action !== "log" || !["EXPENSE", "INCOME", "TRANSFER"].includes(body.type) || typeof body.accountId !== "string") throw new GmailError("Choose the transaction type and account.");
-    const receipt=await db.from('gmail_messages').select('candidate,category_review').eq('user_id',user.id).eq('message_id',body.messageId).maybeSingle();
-    if(receipt.error)throw receipt.error;
-    if(receipt.data?.candidate?.refundStatus==='initiated'&&!receipt.data.category_review&&body.refundPosted!==true)throw new GmailError('Confirm that this initiated refund is posted to your card before recording it.');
+    if(receipt?.candidate?.refundStatus==='initiated'&&!receipt.category_review&&body.refundPosted!==true)throw new GmailError('Confirm that this initiated refund is posted to your card before recording it.');
     let ruleChange=null;
     if(body.learnCategory===true&&body.type==='EXPENSE'&&body.isRefund!==true&&typeof body.categoryId==='string'){
       const mail=await db.from('gmail_messages').select('candidate').eq('user_id',user.id).eq('message_id',body.messageId).maybeSingle();if(mail.error)throw mail.error;

@@ -1,3 +1,4 @@
+import { isMutualFundPayee } from "@/lib/engine/investment-payee";
 import type { Account } from "@/lib/domain/types";
 import { MERCHANTS } from "@/lib/engine/lexicon";
 import { alertTime, type AlertTime } from "./alert-time";
@@ -208,7 +209,12 @@ export function accountForAlert(alert: Alert, accounts: Pick<Account, "id" | "na
   return hits.length === 1 ? hits[0]!.id : undefined;
 }
 export function isInvestmentDebit(alert: Alert): boolean {
-  return alert.direction === "debit" && alert.instrument === "bank" && /\bgroww\b|\bmutual funds?\b/i.test(alert.merchant);
+  return alert.direction === "debit" && ["bank", "debit_card"].includes(alert.instrument)
+    && /\b(?:groww|zerodha|mutual funds?|bse star mf|mf utilities india|nse nmf(?: ii)?)\b/i.test(alert.merchant);
+}
+
+export function isMutualFundDebit(alert: Alert): boolean {
+  return isInvestmentDebit(alert) && isMutualFundPayee(alert.merchant);
 }
 export function automaticReason(alert: Alert, authenticated: boolean, startDate: string): string | null {
   if (!authenticated) return "Sender authentication could not be verified.";
@@ -217,7 +223,7 @@ export function automaticReason(alert: Alert, authenticated: boolean, startDate:
   if (!alert.accountId) return "Match this card or account once before importing.";
   if (alert.refundStatus === 'initiated') return "Refund initiated; the bank says it may take up to 48 hours to appear. Confirm it is posted to your card before recording it.";
   if (isSalaryAlert(alert) || (alert.direction === 'credit' && alert.instrument === 'credit_card' && alert.creditKind === 'refund' && alert.refundStatus === 'posted')) return null;
-  if (isInvestmentDebit(alert)) return "Investment-related bank debit. Match an existing investment contribution or verify it as Invested; it must not become a consumption expense.";
+  if (isInvestmentDebit(alert)) return "Investment-related bank debit. Choose a holding or link the existing investment.";
   if (alert.creditKind === "repayment") return "Card repayment received. Link the existing transfer, or choose the paying account. This is not income or new spending.";
   if (alert.direction === "credit" && alert.instrument === "credit_card" && alert.creditKind === "unknown") return "The bank confirmed a card credit without giving its source. Choose Refund or Card repayment, or link the credit to its existing ledger entry.";
   if (alert.direction === "credit" || alert.special) return "Confirm whether this is income, a refund, or a transfer.";

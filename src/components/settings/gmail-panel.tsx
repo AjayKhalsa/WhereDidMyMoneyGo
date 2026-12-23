@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { isInvestmentNotice, type InvestmentNotice } from "@/lib/gmail/investment-notices";
-import { isInvestmentDebit, type Alert } from "@/lib/gmail/alerts";
+import { isInvestmentDebit, isMutualFundDebit, type Alert } from "@/lib/gmail/alerts";
 import { useNotifications } from '@/lib/hooks/use-notifications';
 import { useFinance } from "@/lib/hooks/use-finance";
 import { refreshDatabase } from "@/lib/data/store";
@@ -145,7 +145,12 @@ function InvestmentReviewRow({ mail, notice, email, disabled, onSaved }: { mail:
 function ReviewRow({ mail, email, disabled, onSaved }: { mail: ReviewMail; email?: string; disabled: boolean; onSaved: () => Promise<void> }) {
   const { db } = useFinance(); const a = mail.candidate;
   const defaults = reviewDefaults(a);
+  const investmentDebit = !!a && isInvestmentDebit(a);
+  const mutualFund = !!a && isMutualFundDebit(a);
+  const holdings = investmentDebit ? db?.investments.filter(i => i.isActive && (!mutualFund || i.kind === "MUTUAL_FUND")) ?? [] : [];
   const [accountId, setAccountId] = useState(defaults.accountId);
+  const [chosenHolding, setHolding] = useState<string>();
+  const investmentId = chosenHolding ?? (holdings.length === 1 ? holdings[0]!.id : "");
   const [chosenCategory, setCategoryId] = useState<string>();
   const categoryId = chosenCategory ?? mail.categorySuggestion?.categoryId ?? a?.classification?.categoryId ?? a?.categoryId ?? "";
   const suggestedCategory = db?.categories.find(category=>category.id===mail.categorySuggestion?.categoryId);
@@ -160,12 +165,13 @@ function ReviewRow({ mail, email, disabled, onSaved }: { mail: ReviewMail; email
   const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
   const inputClass = "min-w-0 max-w-full rounded-lg border border-line bg-surface p-2 text-sm";
   const matchingAccountId = a?.accountId || (a?.direction === "credit" && kind === "TRANSFER" ? toAccountId : accountId);
-  const candidates = a && matchingAccountId ? possibleExistingTransactions(db?.transactions ?? [], matchingAccountId, a.amount, a.date, a.direction, a.reference) : [];
+  const nearby = a && matchingAccountId ? possibleExistingTransactions(db?.transactions ?? [], matchingAccountId, a.amount, a.date, a.direction, a.reference) : [];
+  const candidates = investmentDebit ? nearby.filter(t => t.type === "INVESTMENT") : nearby;
   async function submit(action: "log" | "ignore" | "match") {
     setBusy(true); setError("");
     try {
       if (action === "log" && remember) await api("/mapping", "POST", { messageId: mail.message_id, accountId });
-      await api("/review", "POST", { action, messageId: mail.message_id, accountId: action === "match" ? matchingAccountId : accountId, categoryId, type: kind === "REFUND" ? "INCOME" : kind, isRefund: kind === "REFUND", toAccountId, allowDuplicate, existingTransactionId,learnCategory: learnCategory && !isMealCategory(categoryId),refundPosted });
+      await api("/review", "POST", { action, messageId: mail.message_id, accountId: action === "match" ? matchingAccountId : accountId, categoryId, type: kind === "REFUND" ? "INCOME" : kind, isRefund: kind === "REFUND", toAccountId, allowDuplicate, existingTransactionId, investmentId,learnCategory: learnCategory && !isMealCategory(categoryId),refundPosted });
       await onSaved();
     } catch (e) { setError(e instanceof Error ? e.message : "Could not save."); }
     finally { setBusy(false); }
@@ -180,16 +186,18 @@ function ReviewRow({ mail, email, disabled, onSaved }: { mail: ReviewMail; email
       {a.refundInitiatedAt && <p className="text-xs text-ink-tertiary">Refund initiated {a.refundInitiatedAt.replace('T',' ')} IST. Posting time is unknown.</p>}
       <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={refundPosted} onChange={e=>setRefundPosted(e.target.checked)}/>I confirmed this refund is posted to my card with transaction date {a.date}.</label>
     </>}
-    {mail.category_review&&<p className="text-xs text-ink-secondary">Already recorded. Saving changes only the category.</p>}
-    {a && isInvestmentDebit(a) && <p className="text-xs text-ink-secondary">In Transactions, mark the bank payment as Invested, then link it here.</p>}
+    {mail.category_review&&!investmentDebit&&<p className="text-xs text-ink-secondary">Already recorded. Saving changes only the category.</p>}
+    {investmentDebit && (mail.category_review || nearby.some(t => t.type !== "INVESTMENT")) && <Link className="block text-sm underline" href="/transactions">Check or correct the existing entry in Transactions</Link>}
+    {investmentDebit && !mail.category_review && !holdings.length && <Link className="block text-sm underline" href="/money#investments">Add a holding in Investments</Link>}
     {mail.categorySuggestion&&<details className="text-xs text-ink-tertiary"><summary className="cursor-pointer">Why this category?</summary><p className="mt-1">{mail.categorySuggestion.reason}</p></details>}
     {!mail.category_review&&a?.classification&&<details className="text-xs text-ink-secondary"><summary className="min-h-9 cursor-pointer py-2">Why this suggestion?</summary><p>{a.classification.reason}</p></details>}
     {mail.entryChanged&&<a className="text-sm underline" href="/transactions">Check ledger</a>}
     <a className="text-sm underline" target="_blank" rel="noreferrer" href={`https://mail.google.com/mail/u/?authuser=${encodeURIComponent(email ?? "")}#all/${mail.message_id}`}>View original email</a>
     {a && <>
       <div className="flex flex-wrap gap-2">
-        {!mail.category_review&&<select aria-label="Transaction type" className={inputClass} value={kind} onChange={e => setKind(e.target.value)}><option value="">Choose type</option><option value="EXPENSE">Expense</option><option value="INCOME">Income</option><option value="REFUND">Refund</option><option value="TRANSFER">Transfer / card repayment</option></select>}
-        {!mail.category_review&&<select aria-label="Account" className={inputClass} value={accountId} onChange={e => setAccountId(e.target.value)}><option value="">{kind === "TRANSFER" ? "From account" : "Choose account"}</option>{db?.accounts.filter(a => a.isActive).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>}
+        {investmentDebit ? <span className="self-center text-sm font-medium">Invested</span> : !mail.category_review&&<select aria-label="Transaction type" className={inputClass} value={kind} onChange={e => setKind(e.target.value)}><option value="">Choose type</option><option value="EXPENSE">Expense</option><option value="INCOME">Income</option><option value="REFUND">Refund</option><option value="TRANSFER">Transfer / card repayment</option></select>}
+        {!mail.category_review&&<select aria-label="Account" className={inputClass} disabled={investmentDebit && !!a.accountId} value={accountId} onChange={e => setAccountId(e.target.value)}><option value="">{kind === "TRANSFER" ? "From account" : "Choose account"}</option>{db?.accounts.filter(a => a.isActive && (!investmentDebit || a.type === "BANK")).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>}
+        {investmentDebit && !mail.category_review && <select aria-label="Investment holding" className={inputClass} value={investmentId} onChange={e => setHolding(e.target.value)}><option value="">Choose holding</option>{holdings.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}</select>}
         {kind === "TRANSFER" ? <select aria-label="Destination account" className={inputClass} value={toAccountId} onChange={e => setToAccountId(e.target.value)}><option value="">To account</option>{db?.accounts.filter(a => a.isActive && a.id !== accountId).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select> : (kind === "EXPENSE" || kind === "REFUND") && <select aria-label="Category" className={inputClass} value={categoryId} onChange={e => setCategoryId(e.target.value)}><option value="">Choose category</option>{db?.categories.map(c => <option key={c.id} value={c.id}>{c.parentId ? `${db.categories.find(p => p.id === c.parentId)?.name} / ` : ""}{c.name}</option>)}</select>}
       </div>
       {kind === "EXPENSE"&&!isMealCategory(categoryId)&&<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={learnCategory} onChange={e=>setLearnCategory(e.target.checked)}/>Learn my chosen category for this payee</label>}
@@ -206,6 +214,6 @@ function ReviewRow({ mail, email, disabled, onSaved }: { mail: ReviewMail; email
       </div>}
     </>}
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    <div className="flex flex-wrap gap-2">{a && !isInvestmentDebit(a) && <Button size="sm" disabled={disabled || busy || mail.entryChanged || !accountId || !kind || (['EXPENSE','REFUND'].includes(kind)&&!categoryId) || (kind === 'TRANSFER' && (!toAccountId || accountId === toAccountId)) || (!mail.category_review && a.refundStatus === 'initiated' && !refundPosted)} onClick={() => void submit("log")}>{mail.category_review?(mail.categorySuggestion?.categoryId===categoryId?'Apply suggested category':'Save category'):'Add to ledger'}</Button>}<Button size="sm" variant="quiet" disabled={disabled || busy} onClick={() => void submit("ignore")}>{mail.category_review?'Keep current entry':'Dismiss email'}</Button></div>
+    <div className="flex flex-wrap gap-2">{a && !(mail.category_review && investmentDebit) && <Button size="sm" disabled={disabled || busy || mail.entryChanged || !accountId || !kind || (investmentDebit && !investmentId) || (['EXPENSE','REFUND'].includes(kind)&&!categoryId) || (kind === 'TRANSFER' && (!toAccountId || accountId === toAccountId)) || (!mail.category_review && a.refundStatus === 'initiated' && !refundPosted)} onClick={() => void submit("log")}>{mail.category_review?(mail.categorySuggestion?.categoryId===categoryId?'Apply suggested category':'Save category'):investmentDebit?'Save investment':'Add to ledger'}</Button>}<Button size="sm" variant="quiet" disabled={disabled || busy} onClick={() => void submit("ignore")}>{mail.category_review?'Keep current entry':'Dismiss email'}</Button></div>
   </div>;
 }

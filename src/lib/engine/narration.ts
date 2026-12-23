@@ -1,5 +1,6 @@
 import type { TransactionType } from "@/lib/domain/types";
 import { merchantPayee } from './merchant-identity';
+import { isMutualFundPayee } from './investment-payee';
 
 /**
  * Bank-narration cleanup for statement import.
@@ -92,6 +93,7 @@ export function cleanBankNarration(raw: string): NarrationCleanupResult {
   text = text.replace(/[a-z0-9._]+@[a-z0-9.]+/gi, " ");
   // Collapse rail separators into plain spaces.
   text = text.replace(/[-/]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!typeHint && isMutualFundPayee(text)) typeHint = "INVESTMENT";
 
   return { cleaned: text || original, typeHint };
 }

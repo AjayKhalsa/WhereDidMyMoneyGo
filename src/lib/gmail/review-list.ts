@@ -1,7 +1,7 @@
 import type { Transaction } from "@/lib/domain/types";
 import { merchantKey } from "@/lib/engine/merchant-identity";
 import { possibleExistingTransactions } from "@/lib/import/identity";
-import type { Alert } from "./alerts";
+import { isInvestmentDebit, type Alert } from "./alerts";
 import { strongBackfillMatch } from "./backfill-plan";
 
 type Source = Parameters<typeof strongBackfillMatch>[2][number];
@@ -44,7 +44,7 @@ export function suggestedExistingEntry(alert: Alert | undefined, transactions: T
   const key=merchantKey(alert.merchant);
   if(key.length<4)return;
   const candidates=possibleExistingTransactions(transactions,alert.accountId,alert.amount,alert.date,alert.direction,alert.reference)
-    .filter(t=>t.date.slice(0,10)===alert.date&&merchantKey(t.merchant||t.description)===key);
+    .filter(t=>(!isInvestmentDebit(alert)||t.type==='INVESTMENT')&&t.date.slice(0,10)===alert.date&&merchantKey(t.merchant||t.description)===key);
   return candidates.length===1?candidates[0]!.id:undefined;
 }
 

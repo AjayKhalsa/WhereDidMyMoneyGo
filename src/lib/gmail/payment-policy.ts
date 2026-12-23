@@ -2,7 +2,7 @@ import type {Account} from '@/lib/domain/types';
 import {merchantKey} from '@/lib/engine/merchant-identity';
 import {recognizedMerchants} from '@/lib/engine/merchant-recognition';
 import {normalizeBankReference} from '@/lib/import/identity';
-import type {Alert} from './alerts';
+import {isInvestmentDebit,type Alert} from './alerts';
 export type PaymentAccount=Pick<Account,'id'|'type'|'isActive'>;
 export interface PaymentEvidence {messageId:string;alert:Alert;transactionId?:string;}
 export interface TransferPlan {from:string;to:string;peer:PaymentEvidence;basis:'bank-reference'|'cred-payment';}
@@ -27,9 +27,9 @@ const credReceipt=(a:Alert)=>a.direction==='credit'&&a.instrument==='credit_card
 /** Both sides must be freshly authenticated by the caller. A CRED pair needs
  * one bank debit and one successful provider receipt, not just two equal sums. */
 export function automaticTransfer(a:Alert,messageId:string,evidence:PaymentEvidence[],accounts:PaymentAccount[]):TransferPlan|undefined {
- if(a.refundStatus||a.creditKind==='refund'||a.creditKind==='income')return;
+ if(isInvestmentDebit(a)||a.refundStatus||a.creditKind==='refund'||a.creditKind==='income')return;
  const account=(id:string|undefined,type:'BANK'|'CREDIT_CARD')=>accounts.some(x=>x.id===id&&x.type===type&&x.isActive);
- const peers=evidence.filter(e=>e.messageId!==messageId&&e.alert.amount===a.amount&&e.alert.accountId&&e.alert.accountId!==a.accountId);
+ const peers=evidence.filter(e=>e.messageId!==messageId&&e.alert.amount===a.amount&&e.alert.accountId&&e.alert.accountId!==a.accountId&&!isInvestmentDebit(e.alert));
  let basis:TransferPlan['basis']='bank-reference';
  const ref=normalizeBankReference(a.reference);
  let matches=peers.filter(e=>ref&&normalizeBankReference(e.alert.reference)===ref&&a.instrument==='bank'&&e.alert.instrument==='bank'&&!['refund','income','repayment'].includes(e.alert.creditKind??'')&&!e.alert.refundStatus&&e.alert.direction!==a.direction&&Math.abs(Date.parse(e.alert.date)-Date.parse(a.date))<=3*86400000&&account(a.accountId,'BANK')&&account(e.alert.accountId,'BANK'));

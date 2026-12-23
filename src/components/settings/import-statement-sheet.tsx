@@ -6,6 +6,8 @@ import { formatDayMonth } from "@/lib/domain/dates";
 import { useMoneyText } from '@/lib/hooks/use-privacy';
 import { checkStatementBalance, deleteTransactions, importTransactions } from "@/lib/data/actions";
 import { balanceAt } from "@/lib/engine/reconciliation";
+import { cleanBankNarration } from "@/lib/engine/narration";
+import { isMutualFundPayee } from "@/lib/engine/investment-payee";
 import { sourceDigest } from "@/lib/import/identity";
 import {possibleRecordedSplits,recordedSplitGroups} from '@/lib/import/split-settlements';
 import {reviewCreditPurpose,reviewImportCategory,type CreditPurpose} from '@/lib/import/credit-purpose';
@@ -45,7 +47,7 @@ import {TransactionList} from '@/components/transactions/transaction-list';
  * polish.
  */
 
-type ReviewRow = ImportDraft & { included: boolean; wasCorrected: boolean; sourceKey: string; existingTransactionId?: string; allowSeparate?: boolean };
+type ReviewRow = ImportDraft & { included: boolean; wasCorrected: boolean; sourceKey: string; existingTransactionId?: string; investmentId?: string; allowSeparate?: boolean };
 type Step = "account" | "upload" | "parsing" | "review" | "result";
 
 function isoDateToLocalDate(iso: string): Date {
@@ -61,6 +63,7 @@ export function ImportStatementSheet({
   onClose: () => void;
 }) {
   const { db, categories } = useFinance();
+  const holdings = db?.investments.filter(i => i.isActive) ?? [];
   const toast = useToast();
   const money=useMoneyText();
 
@@ -145,8 +148,13 @@ export function ImportStatementSheet({
       const last = statementRows.at(-1);
       setClosing(last?.balance === undefined ? null : { date: last.date, balance: last.balance });
       setRows(
-        drafts.map((d, index) => ({ ...d, included: !d.needsCreditReview && !d.isLikelyDuplicate && d.possibleMatchIds.length === 0 && d.possibleSplitIds.length===0,
-          sourceKey: `${accountId}:${fileHash}:${index}`, wasCorrected: false })),
+        drafts.map((d, index) => {
+          const matchingFunds = d.type === "INVESTMENT" && isMutualFundPayee(cleanBankNarration(d.rawNarration).cleaned)
+            ? holdings.filter(i => i.kind === "MUTUAL_FUND") : [];
+          return { ...d, included: !d.needsCreditReview && !d.isLikelyDuplicate && d.possibleMatchIds.length === 0 && d.possibleSplitIds.length===0,
+            investmentId: matchingFunds.length === 1 ? matchingFunds[0]!.id : undefined,
+            sourceKey: `${accountId}:${fileHash}:${index}`, wasCorrected: false };
+        }),
       );
       setStep("review");
     } catch (err) {
@@ -203,6 +211,7 @@ export function ImportStatementSheet({
             contexts: r.contexts,
             accountId:r.type==='TRANSFER'&&r.direction==='credit'?r.fromAccountId:accountId,
             toAccountId:r.type==='TRANSFER'&&r.direction==='credit'?accountId:r.toAccountId,
+            investmentId:r.type==="INVESTMENT"?r.investmentId:undefined,
             isRefund:r.isRefund,
             merchant: r.merchant,
             source: "imported",
@@ -380,10 +389,17 @@ export function ImportStatementSheet({
                       <Chip tone={row.needsCreditReview?'warning':row.wasCorrected ? "accent" : "neutral"}>
                         {row.existingTransactionId?'Existing entry':row.direction==='credit'?(row.needsCreditReview?'Choose type':row.isRefund?'Refund':row.type==='TRANSFER'?'Transfer in':'Income'):row.type === "EXPENSE"
                           ? categories.pathOf(row.categoryId)
-                          : row.type}
+                          : row.type === "INVESTMENT" ? "Invested" : row.type}
                       </Chip>
                     </button>
                     {row.isRefund&&!row.existingTransactionId&&<button type="button" aria-label={`Refund category for row ${index+1}`} onClick={()=>setEditingRow(index)}><Chip>{categories.pathOf(row.categoryId)}</Chip></button>}
+                    {row.type === "INVESTMENT" && !row.existingTransactionId && (
+                      <select aria-label={`Investment holding for row ${index + 1}`} className="max-w-full rounded-lg border border-line bg-surface p-1 text-xs"
+                        value={row.investmentId ?? ""} onChange={e => setRows(current => current.map((r, i) => i === index ? { ...r, investmentId: e.target.value || undefined } : r))}>
+                        <option value="">Choose a holding</option>
+                        {holdings.map(i => <option value={i.id} key={i.id}>{i.name}</option>)}
+                      </select>
+                    )}
                     {row.type === "TRANSFER" && !row.existingTransactionId && (
                       <button
                         type="button"
