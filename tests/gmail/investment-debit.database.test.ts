@@ -45,8 +45,8 @@ test("verified mutual fund debits post once, preserve distinct references and le
       const alert = {direction:"debit",instrument:"bank",merchant:narration,amount:4_000_000,date:day,accountId:"bank",reference:ref,timeSource:"gmail",occurredAt:day+"T13:33:50",...overrides};
       await db.query("insert into gmail_messages(user_id,message_id,status,candidate,parser_version) values ($1,$2,'review',$3,$4)", [user,id,JSON.stringify(alert),version]);
     };
-    const automatic = async (id: string) => (await db.query("select gmail_commit_investment($1,$2,'bank',p_automatic=>true) as result", [user,id])).rows[0]!.result;
-    const manual = async (id: string, fund = "fund") => (await db.query("select gmail_commit_investment($1,$2,'bank',$3) as result", [user,id,fund])).rows[0]!.result;
+    const automatic = async (id: string) => (await db.query<{result:string}>("select gmail_commit_investment($1,$2,'bank',p_automatic=>true) as result", [user,id])).rows[0]!.result;
+    const manual = async (id: string, fund = "fund") => (await db.query<{result:string}>("select gmail_commit_investment($1,$2,'bank',$3) as result", [user,id,fund])).rows[0]!.result;
 
     await receipt("one","123456789001");
     await receipt("copy","123456789001");
@@ -62,8 +62,8 @@ test("verified mutual fund debits post once, preserve distinct references and le
     await receipt("mistyped","123456789003",{amount:5000});
     assert.equal(await automatic("mistyped"), "review");
     assert.equal(await manual("mistyped"), "review");
-    assert.equal((await db.query("select count(*)::int n from transaction_sources where transaction_id='expense'")).rows[0]!.n, 0);
-    assert.equal((await db.query("select type from transactions where id='expense'")).rows[0]!.type, "EXPENSE");
+    assert.equal((await db.query<{n:number}>("select count(*)::int n from transaction_sources where transaction_id='expense'")).rows[0]!.n, 0);
+    assert.equal((await db.query<{type:string}>("select type from transactions where id='expense'")).rows[0]!.type, "EXPENSE");
 
     await receipt("unreferenced",null,{amount:6000});
     await receipt("platform","123456789004",{merchant:"Groww",amount:6500});
@@ -77,8 +77,8 @@ test("verified mutual fund debits post once, preserve distinct references and le
     await receipt("ambiguous","123456789006",{amount:8000,timeSource:"bank",timeConfidence:"exact"});
     assert.equal(await automatic("ambiguous"), "review");
     assert.equal(await manual("ambiguous","other-fund"), "logged");
-    assert.equal((await db.query("select investment_id from transactions where amount=8000")).rows[0]!.investment_id, "other-fund");
-    assert.equal((await db.query("select date::time::text clock from transactions where amount=8000")).rows[0]!.clock, "13:33:50");
+    assert.equal((await db.query<{investment_id:string}>("select investment_id from transactions where amount=8000")).rows[0]!.investment_id, "other-fund");
+    assert.equal((await db.query<{clock:string}>("select date::time::text clock from transactions where amount=8000")).rows[0]!.clock, "13:33:50");
 
     await db.exec("set role authenticated");
     await assert.rejects(db.query("select gmail_commit_investment($1,'older','bank','fund')", [user]), /permission denied/);
