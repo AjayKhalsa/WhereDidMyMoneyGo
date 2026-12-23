@@ -1064,7 +1064,7 @@ export function AddTransactionSheet({
         size="md"
       >
         <CategoryPicker
-          value={categories.groupOf(draft.categoryId)?.id ?? draft.categoryId}
+          value={draft.categoryId}
           onChange={(id) => {
             patch({ categoryId: id });
             markTouched("categoryId");

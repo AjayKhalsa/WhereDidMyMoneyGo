@@ -38,7 +38,7 @@ export function buildAIFacts(input:{transactions:Transaction[];categories:Catego
   const name=lookup.groupNameOf(group.id),provider=publicCategory(group.id);
   add(`category_${i}`,name,provider,[money('After refunds',group.summary.spending),count('Purchases',group.summary.count)],group.rows);
  });
- for(const id of ['dining.delivery','dining.groceries','dining.restaurant','dining.tea','dining.coffee']){
+ for(const id of ['dining.delivery','dining.groceries','dining.quick-commerce','dining.restaurant','dining.tea','dining.coffee','dining.bakery']){
   const rows=report.currentRows.filter(t=>metadata(t).categoryId===id);if(!rows.length)continue;
   const summary=spendingSummary(rows,all);add(`food_${id.split('.')[1]}`,lookup.byId.get(id)?.name??'Food & dining',`Food & dining / ${publicLeaf(id)}`,[money('After refunds',summary.spending),count('Purchases',summary.count)],rows);
  }

@@ -1,6 +1,15 @@
 import { MERCHANTS } from "./lexicon";
 import { recognizedMerchants } from './merchant-recognition';
 
+const GENERIC_PAYEE_WORDS = new Set([
+  'commerce', 'india', 'internet', 'limited', 'ltd', 'market', 'online', 'payment',
+  'payments', 'private', 'pvt', 'retail', 'seller', 'service', 'services', 'store',
+]);
+
+export function isGenericPayeeWord(word: string): boolean {
+  return GENERIC_PAYEE_WORDS.has(word);
+}
+
 /** A statement's recipient bank is routing evidence, not the merchant.
  * Require the full labelled layout so a real merchant name is never truncated. */
 export function merchantPayee(text:string):string {

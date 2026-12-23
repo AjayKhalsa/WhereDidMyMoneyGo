@@ -13,14 +13,14 @@ const a=(merchant:string):Alert=>({bank:'HDFC',instrument:'bank',tail:'7900',mer
 const classify=(merchant:string,rules:ReturnType<typeof makeRule>[])=>classifiedAlert(a(merchant),rules,cats);
 
 test('weak legacy dining guesses cannot block clear merchant recognition in either entry path',()=>{
- for(const [merchant,categoryId,expected] of [['ZOMATO LTD','dining.dinner','dining.delivery'],['Swiggy Limited','dining.other','dining.delivery'],['SWIGGY INSTAMART','dining.other','dining.groceries'],['Nykaa Fashion','shopping.personal','shopping.clothing']]){
+ for(const [merchant,categoryId,expected] of [['ZOMATO LTD','dining.dinner','dining.delivery'],['Swiggy Limited','dining.other','dining.delivery'],['SWIGGY INSTAMART','dining.other','dining.quick-commerce'],['Nykaa Fashion','shopping.personal','shopping.clothing']]){
   const rules=[makeRule({pattern:merchant!.split(' ')[0]!.toLowerCase(),categoryId,confidence:0.6})];
   assert.equal(classify(merchant!,rules).categoryId,expected,merchant);
   assert.equal(parseExpenseInput(`415.94 ${merchant}`,{rules}).categoryId,expected,merchant);
  }
  const scoped=makeRule({pattern:'zomato',categoryId:'dining.coffee',confidence:0.6,learningEvidence:{source:'manual-correction',merchantKey:'zomato',exampleIds:[],support:1}});
- assert.equal(classify('Zomato',[scoped]).categoryId,'dining.coffee');
- assert.equal(parseExpenseInput('416 Zomato',{rules:[scoped]}).categoryId,'dining.coffee');
+ assert.equal(classify('Zomato',[scoped]).categoryId,'dining.delivery');
+ assert.equal(parseExpenseInput('416 Zomato',{rules:[scoped]}).categoryId,'dining.delivery');
 });
 
 test('equally specific saved conflicts cannot be silently resolved by rule order or confidence',()=>{
@@ -99,7 +99,7 @@ test('all built-in merchant display names classify to their intended family in b
   assert.equal(classify(merchant.name,[]).categoryId?.split('.')[0],expected,`${merchant.name} Gmail`);
   assert.equal(parseExpenseInput(`416 ${merchant.name}`).categoryId.split('.')[0],expected,`${merchant.name} quick entry`);
  }
- assert.equal(classify('Amazon Fresh',[]).categoryId,'essentials');
+ assert.equal(classify('Amazon Fresh',[]).categoryId,'dining.groceries');
  assert.equal(parseExpenseInput('416 Indian Oil').categoryId,'transport.fuel');
  assert.equal(parseExpenseInput('416 oil').categoryId,'essentials','Real grocery wording is preserved');
 });

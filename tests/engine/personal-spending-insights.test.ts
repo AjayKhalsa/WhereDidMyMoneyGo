@@ -8,9 +8,9 @@ const base:InsightInput={transactions:[],accounts:[bank,card],goals:[],investmen
 const insights=(transactions:InsightInput['transactions'])=>generateInsights({...base,transactions});
 test('food and payment-source insights reconcile refunds without counting repayments, salary or investments',()=>{
  const delivery=expense({id:'order',amount:rs(1000),merchant:'Swiggy',categoryId:'dining.dinner',accountId:'card',date:'2026-10-20'});
- const rows=[delivery,expense({amount:rs(2000),merchant:'Zepto',categoryId:'dining.groceries',accountId:'bank',date:'2026-10-21'}),income({amount:rs(200),isRefund:true,reversesTransactionId:'order',date:'2026-10-22',accountId:'card'}),transfer({amount:rs(9999),date:'2026-10-23',accountId:'bank',toAccountId:'card'}),income({amount:rs(60000),date:'2026-10-24'}),expense({type:'INVESTMENT',amount:rs(10000),date:'2026-10-24'}),expense({categoryId:'adjustment',amount:rs(50000),date:'2026-10-25'})];
+ const rows=[delivery,expense({amount:rs(2000),merchant:'Zepto',categoryId:'dining.quick-commerce',accountId:'bank',date:'2026-10-21'}),income({amount:rs(200),isRefund:true,reversesTransactionId:'order',date:'2026-10-22',accountId:'card'}),transfer({amount:rs(9999),date:'2026-10-23',accountId:'bank',toAccountId:'card'}),income({amount:rs(60000),date:'2026-10-24'}),expense({type:'INVESTMENT',amount:rs(10000),date:'2026-10-24'}),expense({categoryId:'adjustment',amount:rs(50000),date:'2026-10-25'})];
  const before=JSON.stringify(rows),out=insights(rows),food=out.find(i=>i.kind==='food-mix')!,split=out.find(i=>i.kind==='payment-source')!;
- assert.equal(food.amount,rs(2800));assert.equal(food.transactions.length,3);assert.match(food.body,/800/);assert.match(food.body,/2,000/);
+ assert.equal(food.amount,rs(2800));assert.equal(food.transactions.length,3);assert.match(food.body,/800/);assert.match(food.body,/Quick commerce: ₹2,000/);
  assert.equal(split.amount,rs(2800));assert.equal(split.transactions.length,3);assert.match(split.body,/Credit cards: ₹800/);assert.match(split.body,/Bank accounts: ₹2,000/);assert.equal(JSON.stringify(rows),before);
 });
 const subscription=(date:string,amount:number,accountId='card')=>expense({date,amount:rs(amount),merchant:'Netflix',categoryId:'bills.subscription',accountId});

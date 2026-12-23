@@ -7,7 +7,7 @@ import type {Alert} from '@/lib/gmail/alerts';
 const categories=buildCategorySeed();
 const alert=(merchant:string):Alert=>({bank:'HDFC',instrument:'bank',tail:'7900',amount:10000,date:'2026-10-29',direction:'debit',merchant,paymentRail:'UPI',upiRecipientKind:'person'});
 test('all approved subcategories have evidence-based automatic paths in Gmail and quick entry',()=>{
- const examples=[['Zomato','dining.delivery'],['Swiggy','dining.delivery'],['Swiggy Instamart','dining.groceries'],['Zepto','dining.groceries'],['Tea Post','dining.tea'],['Nariyal Pani','dining.tea'],['Example Restaurant','dining.restaurant'],['Household Supplies','essentials.household'],['GoMechanic','transport.maintenance'],['Example Toll Plaza','transport.tolls'],['Property Tax','bills.taxes'],['Charity Donation','gifts.donations'],['Coursera','education.courses'],['Kitab Khana','education.books'],['Metropolis Diagnostics','health.tests']];
+ const examples=[['Zomato','dining.delivery'],['Swiggy','dining.delivery'],['Swiggy Instamart','dining.quick-commerce'],['Zepto','dining.quick-commerce'],['Tea Post','dining.tea'],['Nariyal Pani','dining.tea'],['Example Restaurant','dining.restaurant'],['Household Supplies','essentials.household'],['GoMechanic','transport.maintenance'],['Example Toll Plaza','transport.tolls'],['Property Tax','bills.taxes'],['Charity Donation','gifts.donations'],['Coursera','education.courses'],['Kitab Khana','education.books'],['Metropolis Diagnostics','health.tests']];
  for(const [merchant,categoryId] of examples){
   const a=alert(merchant!),before=JSON.stringify(a),result=suggestCategory(a,[],categories);
   assert.equal(result.categoryId,categoryId,merchant);assert.equal(result.needsReview,false,merchant);
@@ -27,7 +27,7 @@ test('manual rules, conflicts, financial purpose and missing categories remain p
  assert.equal(suggestCategory(alert('Swiggy Amazon'),[],categories).needsReview,true);
 });
 test('meal clock refines food orders only; refreshment/grocery specificity survives',()=>{
- for(const [merchant,expected] of [['Zomato','dining.dinner'],['Example Restaurant','dining.dinner'],['Tea Post','dining.tea'],['Zepto','dining.groceries']]) {
+ for(const [merchant,expected] of [['Zomato','dining.dinner'],['Example Restaurant','dining.dinner'],['Tea Post','dining.tea'],['Zepto','dining.quick-commerce']]) {
   assert.equal(suggestCategory({...alert(merchant!),occurredAt:'2026-10-29T21:00:00',timeSource:'bank',timeConfidence:'exact'},[],categories).categoryId,expected);
  }
  assert.equal(suggestCategory({...alert('Zomato'),occurredAt:'2026-10-29T00:00:00',timeSource:'unknown'},[],categories).categoryId,'dining.delivery');
@@ -35,7 +35,7 @@ test('meal clock refines food orders only; refreshment/grocery specificity survi
 
 test('weak legacy food defaults do not trap recognised merchants in Other',()=>{
  const legacy=(pattern:string,categoryId:string)=>({id:'old',pattern,categoryId,contexts:[],confidence:0.6,timesApplied:1,createdAt:'2026-08-01',updatedAt:'2026-08-01'});
- for(const [merchant,pattern,old,expected] of [['Swiggy Limited','swiggy','dining.other','dining.delivery'],['SWIGGY INSTAMART PRIVATE LIMITED','swiggy','dining.other','dining.groceries'],['ZOMATO L','zomato','dining.dinner','dining.delivery'],['District Dining','district','entertainment.event','dining.restaurant']]) {
+ for(const [merchant,pattern,old,expected] of [['Swiggy Limited','swiggy','dining.other','dining.delivery'],['SWIGGY INSTAMART PRIVATE LIMITED','swiggy','dining.other','dining.quick-commerce'],['ZOMATO L','zomato','dining.dinner','dining.delivery'],['District Dining','district','entertainment.event','dining.restaurant']]) {
   const result=suggestCategory(alert(merchant!),[legacy(pattern!,old!)],categories);
   assert.equal(result.categoryId,expected);assert.equal(result.needsReview,false);
  }

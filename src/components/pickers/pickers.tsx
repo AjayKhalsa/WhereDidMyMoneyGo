@@ -16,6 +16,7 @@ import {
 import type { Account, ContextType, Person, TransactionContext } from "@/lib/domain/types";
 import { normaliseTag, savedTags } from "@/lib/domain/tags";
 import { useFinance } from "@/lib/hooks/use-finance";
+import { indiaNow } from "@/lib/domain/transaction-time";
 import { cn } from "@/lib/utils";
 import { SelectableChip } from "@/components/ui/primitives";
 import { TextField } from "@/components/ui/fields";
@@ -37,17 +38,20 @@ export function CategoryPicker({
   onChange: (categoryId: string) => void;
   className?: string;
 }) {
-  const { categories, db } = useFinance();
-  const recentIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const row of [...(db?.transactions ?? [])].sort((a,b) => b.date.localeCompare(a.date))) {
-      const group = categories.groupOf(row.categoryId ?? "");
-      if (group && !['other','adjustment'].includes(group.id)) ids.add(group.id);
-      if (ids.size === 4) break;
+  const { categories, db, now } = useFinance();
+  const since = indiaNow(new Date(now.getTime() - 90 * 86400000)).slice(0, 10);
+  const through = indiaNow(now).slice(0, 10);
+  const usedIds = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const row of db?.transactions ?? []) {
+      const id = row.categoryId ?? "";
+      const day = row.date.slice(0, 10);
+      if (row.type !== "EXPENSE" || day < since || day > through || ["other", "adjustment"].includes(id) || !categories.byId.has(id)) continue;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
     }
-    return [...ids];
-  }, [db?.transactions, categories]);
-  return <CategoryBrowser categories={categories} recentIds={recentIds} value={value} onChange={onChange} className={className} />;
+    return [...counts.keys()].sort((a,b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b));
+  }, [db?.transactions, categories, since, through]);
+  return <CategoryBrowser categories={categories} usedIds={usedIds} value={value} onChange={onChange} className={className} />;
 }
 
 /**

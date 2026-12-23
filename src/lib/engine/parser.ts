@@ -1,6 +1,6 @@
 import {smallExpenseDefault,smallExpenseRules} from './small-expense';
-import { automaticSubcategory } from "./subcategory-recognition";
-import { recognizedMerchants, mealEligibleMerchant } from "./merchant-recognition";
+import { automaticSubcategory, giftPurpose } from "./subcategory-recognition";
+import { ambiguousCommercePayee, recognizedMerchants, mealEligibleMerchant } from "./merchant-recognition";
 import { groupIdOf, UNCATEGORISED_ID } from "@/lib/domain/categories";
 import { DERIVED_CONTEXT_VALUES, makeContext, normaliseContexts } from "@/lib/domain/contexts";
 import { parseAmountInput } from "@/lib/domain/money";
@@ -461,19 +461,25 @@ export function parseExpenseInput(
 
   const typeDetection = detectType(tokens, options.accounts ?? []);
   const { type } = typeDetection;
+  const statedGift = type === "EXPENSE" ? giftPurpose(normalised) : undefined;
+  const ambiguousPayee = ambiguousCommercePayee(normalised) || recognizedMerchants(normalised).length > 1;
 
   // ---- 1. A learned rule beats everything the lexicon knows. -------------
   const ruleSelection = selectClassificationRule(normalised, smallExpenseRules(rules,normalised,amountMatch?.amount), options.actualTime);
-  const rule = ruleSelection.rule;
+  const rule = statedGift ? undefined : ruleSelection.rule;
 
   // ---- 2. Lexicon signals ------------------------------------------------
   const merchantHit = findMerchant(tokens) ?? findMerchantFuzzy(tokens);
-  // A word inside a recognised business name is not a separate purchase:
-  // "Indian Oil" means fuel, not the groceries activity named "oil".
-  const merchantWords = new Set(tokenize(merchantHit?.merchant.name ?? '').map(t=>t.clean));
-  const activityHits = findActivities(tokens).filter(hit => !merchantHit || merchantHit.fuzzy
-    || groupIdOf(hit.categoryId) === groupIdOf(merchantHit.merchant.categoryId)
-    || !merchantWords.has(hit.matchedWord));
+  // "Jai Hind Lunch Home" identifies the restaurant. Only wording outside
+  // the payee name can establish that the customer had lunch.
+  const names = merchantHit && !merchantHit.fuzzy
+    ? [merchantHit.merchant.name, ...merchantHit.merchant.aliases].map(name => tokenize(name).map(t => t.clean).join(' '))
+      .filter(Boolean).sort((a, b) => b.length - a.length)
+    : [];
+  const phrase = ` ${normalised} `;
+  const matchedName = names.find(name => phrase.includes(` ${name} `));
+  const activityText = matchedName ? phrase.replace(` ${matchedName} `, ' ').trim() : normalised;
+  const activityHits = findActivities(matchedName ? tokenize(activityText) : tokens);
   const contextHits = findContexts(tokens);
 
   for (const hit of contextHits) contextValues.push(hit.context);
@@ -487,7 +493,11 @@ export function parseExpenseInput(
   let baseScore = 0;
   let merchant = merchantHit?.merchant.name;
 
-  if (ruleSelection.conflicts.length) {
+  if (statedGift) {
+    categoryId = statedGift.categoryId;
+    baseScore = 0.92;
+    reasons.push(statedGift.reason);
+  } else if (ruleSelection.conflicts.length) {
     baseScore = 0.2;
     alternatives.push(...ruleSelection.conflicts);
     reasons.push('Conflicting saved categories for this payee; choose the correct category');
@@ -505,6 +515,10 @@ export function parseExpenseInput(
       categoryId = specific.categoryId;
       reasons.push(`"${specific.matchedWord}" specifies the expense type`);
     }
+  } else if (ambiguousPayee && type === "EXPENSE") {
+    baseScore = 0.2;
+    merchant = undefined;
+    reasons.push("Choose the category from the purchase details");
   } else if (activityHits.length > 0 && merchantHit) {
     // Both fired. The more specific activity wins unless the merchant is
     // unambiguous about what it sells (Netflix is never "dinner").
@@ -549,25 +563,25 @@ export function parseExpenseInput(
     reasons.push("Nothing in the description was recognisable");
   }
 
-  if (!rule && !ruleSelection.conflicts.length && type === "EXPENSE") {
+  if (!rule && !statedGift && !ambiguousPayee && !ruleSelection.conflicts.length && type === "EXPENSE") {
     const specific = automaticSubcategory(normalised);
     const explicitMeal = activityHits.some(hit => ['dining.breakfast','dining.lunch','dining.snacks','dining.dinner'].includes(hit.categoryId));
     if (specific && !(specific.mealEligible && explicitMeal)) {
-      categoryId = (specific.mealEligible ? timedMealCategory(specific.parentId, options.actualTime, normalised) : undefined) ?? specific.categoryId;
+      categoryId = (specific.mealEligible ? timedMealCategory(specific.parentId, options.actualTime, activityText) : undefined) ?? specific.categoryId;
       baseScore = 0.92;
       reasons.push(specific.reason);
     }
   }
 
   if (type === "EXPENSE" && !ruleSelection.conflicts.length && !preserveRuleLeaf(rule) && mealEligibleMerchant(normalised)) {
-    const meal = timedMealCategory(categoryId, options.actualTime, normalised);
+    const meal = timedMealCategory(categoryId, options.actualTime, activityText);
     if (meal && meal !== categoryId) {
       categoryId = meal;
       reasons.push(`Actual transaction time ${options.actualTime!.slice(11,16)} IST suggests ${meal.split(".")[1]}`);
     }
   }
 
-  if (type === 'EXPENSE' && categoryId === UNCATEGORISED_ID && !rule && !ruleSelection.conflicts.length && smallExpenseDefault(amountMatch?.amount)) {
+  if (type === 'EXPENSE' && categoryId === UNCATEGORISED_ID && !ambiguousPayee && !rule && !ruleSelection.conflicts.length && smallExpenseDefault(amountMatch?.amount)) {
     categoryId='transport.auto';baseScore=0.86;
     reasons.push('Your default: otherwise unrecognized expenses below ₹100 are Transport / Auto');
   }

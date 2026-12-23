@@ -12,7 +12,7 @@ test('pharmacy and personal care use existing specific categories',()=>{
   assert.equal(suggestCategory(alert(merchant),[],categories).categoryId,'health.medicine',merchant);
   assert.equal(parseExpenseInput(`300 ${merchant}`).categoryId,'health.medicine',merchant);
  }
- assert.equal(suggestCategory(alert('Nykaa'),[],categories).categoryId,'shopping.personal');
+ assert.equal(suggestCategory(alert('Nykaa'),[],categories).categoryId,'shopping.beauty');
  assert.equal(suggestCategory(alert('Apollo Tyres'),[],categories).needsReview,true);
  const rule={id:'r',pattern:'netmeds',categoryId:'essentials',contexts:[],confidence:1,timesApplied:3,createdAt:'2026-10-01',updatedAt:'2026-10-01'};
  assert.equal(suggestCategory(alert('Netmeds'),[rule],categories).categoryId,'essentials');

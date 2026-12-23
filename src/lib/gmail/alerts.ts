@@ -216,6 +216,11 @@ export function isInvestmentDebit(alert: Alert): boolean {
 export function isMutualFundDebit(alert: Alert): boolean {
   return isInvestmentDebit(alert) && isMutualFundPayee(alert.merchant);
 }
+export function isOlaMoneyDebit(alert: Alert): boolean {
+  return alert.direction === "debit" && alert.instrument === "bank"
+    && /^(?:ola financial services(?: (?:private|pvt))?(?: (?:limited|ltd))?|ola ?money(?: wallet)?)$/i
+      .test(alert.merchant.trim().replace(/[.\s]+/g, " ").trim());
+}
 export function automaticReason(alert: Alert, authenticated: boolean, startDate: string): string | null {
   if (!authenticated) return "Sender authentication could not be verified.";
   if (alert.date < startDate) return "Transaction predates the selected import start date.";
@@ -224,6 +229,7 @@ export function automaticReason(alert: Alert, authenticated: boolean, startDate:
   if (alert.refundStatus === 'initiated') return "Refund initiated; the bank says it may take up to 48 hours to appear. Confirm it is posted to your card before recording it.";
   if (isSalaryAlert(alert) || (alert.direction === 'credit' && alert.instrument === 'credit_card' && alert.creditKind === 'refund' && alert.refundStatus === 'posted')) return null;
   if (isInvestmentDebit(alert)) return "Investment-related bank debit. Choose a holding or link the existing investment.";
+  if (isOlaMoneyDebit(alert)) return "OlaMoney payment. Confirm its purpose or link the existing entry.";
   if (alert.creditKind === "repayment") return "Card repayment received. Link the existing transfer, or choose the paying account. This is not income or new spending.";
   if (alert.direction === "credit" && alert.instrument === "credit_card" && alert.creditKind === "unknown") return "The bank confirmed a card credit without giving its source. Choose Refund or Card repayment, or link the credit to its existing ledger entry.";
   if (alert.direction === "credit" || alert.special) return "Confirm whether this is income, a refund, or a transfer.";
