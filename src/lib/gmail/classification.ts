@@ -8,7 +8,7 @@ import { recognizedMerchants, diningBusiness, mealEligibleMerchant } from "@/lib
 import { isMealCategory, timedMealCategory } from "@/lib/engine/time-rules";
 import { validWallTime } from "@/lib/domain/transaction-time";
 import type { Alert } from "./alerts";
-import { isSalaryAlert } from './alerts';
+import { isInvestmentDebit, isSalaryAlert } from './alerts';
 
 export interface CategorySuggestion {
   categoryId: string;
@@ -22,6 +22,7 @@ export interface CategorySuggestion {
 type GmailCategory = Pick<Category,'id'> & Partial<Pick<Category,'name'|'parentId'>>;
 /** Reuse the parser's saved merchant alias after a confident category match. */
 export function classifiedAlert(a:Alert,rules:ClassificationRule[],categories:GmailCategory[],selfNames:string[]=[],conflictingPayees:string[]=[]):Alert {
+  if (isInvestmentDebit(a)) return { ...a, special: true, categoryId: undefined, classification: undefined };
   const classification=suggestCategory(a,rules,categories,selfNames,conflictingPayees);
   const rule=!classification.needsReview&&classification.ruleId?rules.find(r=>r.id===classification.ruleId):undefined;
   const categoryId=classification.needsReview?'other':classification.categoryId;

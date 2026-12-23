@@ -421,6 +421,7 @@ function fromBankSms(sms: BankSmsRead, options: ParseOptions): ParseResult {
     ...inner,
     amount: sms.amount,
     type: sms.type,
+    categoryId: sms.type === "INVESTMENT" ? UNCATEGORISED_ID : inner.categoryId,
     merchant: sms.merchant ?? inner.merchant,
     description: sms.merchant ?? inner.description,
     accountId: sms.accountId ?? inner.accountId,

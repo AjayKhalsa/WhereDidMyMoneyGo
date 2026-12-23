@@ -1,5 +1,5 @@
 import type { RecurringTransaction, Transaction } from '@/lib/domain/types';
-import type { Alert } from './alerts';
+import { isInvestmentDebit, type Alert } from './alerts';
 import { bankReference, eventDirection, normalizeBankReference, possibleExistingTransactions } from '@/lib/import/identity';
 import { merchantKey } from '@/lib/engine/merchant-identity';
 
@@ -51,13 +51,17 @@ export function strongBackfillMatch(a:Alert,transactions:Transaction[],sources:F
   });
   if(sourceIds.size>1||hits.length>1)return {status:'review',reason:'Several entries share this financial identity; choose the canonical entry.'};
   if(sourceIds.size&&!hits.length)return {status:'review',reason:'Source identity points to a missing or incompatible entry; retain deletion history.'};
+  if(hits.length===1&&isInvestmentDebit(a)&&hits[0]!.type!=='INVESTMENT')return {status:'review',reason:'A matching ledger entry must be corrected to Invested before linking.'};
   if(hits.length===1)return {status:'matched',matched_transaction_id:hits[0]!.id,reason:'Already recorded: matching account, direction, amount, posting window and source, bank reference or provider order. No new transaction.'};
 }
 
 export function backfillDisposition(a:Alert|null,authenticated:boolean,existing:{status:string;transaction_id?:string|null;reason?:string|null}|undefined,transactions:Transaction[],sources:{source_kind:string;source_key:string;transaction_id:string;account_id:string;direction:string;amount:number;bank_reference?:string|null}[],messageId:string,start:string,end:string){
   if(existing?.status==='ignored')return {status:'ignored',reason:'Existing dismissal preserved; no receipt was reset.'};
   if(existing?.status==='duplicate')return {status:'skipped',reason:'Existing duplicate receipt retained; original review or dismissal is unchanged.'};
-  if(existing?.status==='logged'&&transactions.some(t=>t.id===existing.transaction_id))return {status:'matched',matched_transaction_id:existing.transaction_id,reason:'Already logged receipt; canonical entry is unchanged.'};
+  if(existing?.status==='logged'&&transactions.some(t=>t.id===existing.transaction_id)) {
+    if(a&&isInvestmentDebit(a)&&transactions.some(t=>t.id===existing.transaction_id&&t.type!=='INVESTMENT'))return {status:'review',reason:'This debit is already recorded and needs its transaction type corrected to Invested.'};
+    return {status:'matched',matched_transaction_id:existing.transaction_id,reason:'Already logged receipt; canonical entry is unchanged.'};
+  }
   if(!a)return {status:'skipped',reason:'Unsupported or non-payment email; no financial event inferred.'};
   if(!authenticated)return {status:'review',reason:'Sender authentication not verified.'};
   if(a.date<start||a.date>end)return {status:'skipped',reason:'Transaction date outside selected range.'};
@@ -65,6 +69,7 @@ export function backfillDisposition(a:Alert|null,authenticated:boolean,existing:
   const matched=strongBackfillMatch(a,transactions,sources,messageId);
   if(matched)return matched;
   if(possibleExistingTransactions(transactions,a.accountId,a.amount,a.date,a.direction,a.reference).length)return {status:'review',reason:'Possible existing entry; do not merge by amount/date alone.'};
+  if(isInvestmentDebit(a))return {status:'review',reason:'Investment-related bank debit. Use Invested to record this payment or link an existing investment.'};
   if(a.direction==='credit'||a.special||a.classification?.needsReview)return {status:'review',reason:'Financial purpose or category needs review; no import yet.'};
   return {status:'proposed',reason:'Potential missing debit. Approval required; preview has not imported it.'};
 }
@@ -77,11 +82,15 @@ export function backfillSummary(items:{status:string}[],discoveryComplete:boolea
 export function currentBackfillItems<T extends {message_id:string;status:string;matched_transaction_id?:string|null;reason?:string}>(items:T[],receipts:{message_id:string;status:string;transaction_id?:string|null}[],transactionIds:Set<string>,evidence?:{transactions:Transaction[];sources:FinancialSource[]}):T[] {
   return items.map(item=>{
     const receipt=receipts.find(r=>r.message_id===item.message_id);
-    if(receipt?.status==='logged'&&receipt.transaction_id&&transactionIds.has(receipt.transaction_id))return {...item,status:'matched',matched_transaction_id:receipt.transaction_id,reason:'Already recorded in the current ledger. No action needed.'};
+    const a=(item as T & {candidate?:Alert}).candidate;
+    if(receipt?.status==='logged'&&receipt.transaction_id&&transactionIds.has(receipt.transaction_id)) {
+      const linked=evidence?.transactions.find(t=>t.id===receipt.transaction_id);
+      if(a&&isInvestmentDebit(a)&&linked&&linked.type!=='INVESTMENT')return {...item,status:'review',matched_transaction_id:null,reason:'Correct the existing ledger entry to Invested.'};
+      return {...item,status:'matched',matched_transaction_id:receipt.transaction_id,reason:'Already recorded in the current ledger. No action needed.'};
+    }
     if(receipt?.status==='ignored')return {...item,status:'ignored',reason:'Dismissed by you; dismissal preserved.'};
     if(receipt?.status==='duplicate')return {...item,status:'skipped',reason:'Duplicate receipt already resolved; no action needed.'};
     if(item.status==='matched'&&item.matched_transaction_id&&!transactionIds.has(item.matched_transaction_id))return {...item,status:'review',reason:'The previously matched ledger entry is no longer present. Review before importing.'};
-    const a=(item as T & {candidate?:Alert}).candidate;
     if(evidence&&['proposed','review'].includes(item.status)&&a?.accountId&&Number.isSafeInteger(a.amount)&&['debit','credit'].includes(a.direction)&&/^\d{4}-\d{2}-\d{2}$/.test(a.date)&&!/authenticat/i.test(item.reason??'')) {
       const match=strongBackfillMatch(a,evidence.transactions,evidence.sources,item.message_id);
       if(match)return {...item,...match};

@@ -4,6 +4,7 @@ import { parseFlexibleDMYDate } from "@/lib/import/statement-row";
 import { alertTime } from "@/lib/gmail/alert-time";
 import { alertDate } from "@/lib/gmail/alerts";
 import type { TransactionTiming } from "@/lib/domain/types";
+import { isMutualFundPayee } from "./investment-payee";
 
 /**
  * Reading a bank transaction SMS.
@@ -198,11 +199,16 @@ export function parseBankSms(
   for (const pattern of MERCHANT_PATTERNS) {
     const hit = pattern.exec(text)?.[1];
     if (!hit) continue;
-    merchant = cleanMerchant(hit);
+    const vpaPayee = /^VPA\s+\S+\s+\(([^)]+)\)$/i.exec(hit)?.[1];
+    merchant = vpaPayee ?? cleanMerchant(hit);
     if (merchant) {
       reasons.push(`Merchant read as ${merchant}`);
       break;
     }
+  }
+  if (type === "EXPENSE" && DEBIT_WORDS.test(text) && merchant && isMutualFundPayee(merchant)) {
+    type = "INVESTMENT";
+    reasons.push("Bank debit names a mutual fund payment payee");
   }
 
   // --- Date ---------------------------------------------------------------

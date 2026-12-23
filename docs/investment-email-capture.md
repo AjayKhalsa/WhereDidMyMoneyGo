@@ -1,5 +1,15 @@
 # Investment confirmations and unrecorded bank credits
 
+## Bank debit capture
+
+Authenticated bank alerts with explicit mutual fund payment names such as MUTUAL FUNDS ICCL can post as Invested. Automatic posting requires an identified bank account, a bank reference and one active mutual fund holding. With several possible holdings or a generic broker name, Gmail review offers a holding picker and a Save investment action. Users can also link the debit to an existing investment.
+
+Bank evidence provides the gross contribution, funding account and bank date. The same bank reference can match an existing investment, including one entered from a statement. Conflicting ledger types stay visible for correction. A second authenticated debit with a different reference stays distinct. Allocation notices, SIP reminders and email receipt clocks are handled as supporting evidence.
+
+The server-only function in `20261223064500_gmail_investment_debits.sql` uses the shared financial-event importer. Apply the migration before deploying its callers. The existing production approval process applies to older reviewed debits.
+
+## Earlier capture audit
+
 ## Findings
 
 Two different gaps can make money appear missing:

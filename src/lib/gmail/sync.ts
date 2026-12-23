@@ -2,7 +2,7 @@ import {tryAutomaticPayment} from './auto-payment';
 import { nonPaymentNotice } from "./bank-notices";
 import { createHash, randomUUID } from "node:crypto";
 import type { Account } from "@/lib/domain/types";
-import { accountForAlert, authenticatedSender, automaticReason, financialSendersQuery, ALERT_PARSER_VERSION, header, mailText, parseAlert, type MailPart } from "./alerts";
+import { accountForAlert, authenticatedSender, automaticReason, financialSendersQuery, ALERT_PARSER_VERSION, header, isInvestmentDebit, mailText, parseAlert, type MailPart } from "./alerts";
 import { admin, GmailError, GoogleRequestError, google, tokenRequest, unseal } from "./server";
 import { historicalRules, classifiedAlert } from "./classification";
 import { learningData, ruleRow } from "./learning-data";
@@ -112,6 +112,21 @@ export async function syncMailbox(userId: string, deadline = Date.now() + 45000)
         if (done.error) throw done.error;
       };
       if (informational || notice?.kind === "investment-schedule" && authenticated) { await finish(); continue; }
+      if (candidate && isInvestmentDebit(candidate)) {
+        // Investment debits have their own typed commit and never enter the
+        // generic expense or transfer paths.
+        if (authenticated && candidate.accountId) {
+          const result = await db.rpc("gmail_commit_investment", {
+            p_user: userId, p_message: item.message_id, p_account: candidate.accountId, p_automatic: true,
+          });
+          if (result.error) throw result.error;
+          if (result.data === "logged") logged++;
+          else if (result.data === "matched") matched++;
+          else if (result.data === "review") reviewed++;
+        } else reviewed++;
+        await finish();
+        continue;
+      }
       if (candidate && authenticated) {
         const existing = await db.rpc("gmail_match_recorded", { p_user: userId, p_message: item.message_id, p_authenticated: true });
         if (existing.error) throw existing.error;
