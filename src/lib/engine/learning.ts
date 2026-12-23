@@ -1,5 +1,5 @@
 import { createId } from "@/lib/utils";
-import { classificationMerchantKey } from "./merchant-identity";
+import { classificationMerchantKey, isGenericPayeeWord } from "./merchant-identity";
 import type {
   ClassificationRule,
   TransactionContext,
@@ -43,7 +43,7 @@ export function deriveRulePattern(description: string): string | null {
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s]/gu, " ")
     .split(/\s+/)
-    .filter((w) => w.length > 2 && !STOP_WORDS.has(w) && !/^\d+$/.test(w));
+    .filter((w) => w.length > 2 && !STOP_WORDS.has(w) && !isGenericPayeeWord(w) && !/^\d+$/.test(w));
   if (tokens.length === 0) return null;
 
   for (const token of tokens) {

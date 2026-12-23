@@ -51,7 +51,7 @@ test('platform preference does not mistake groceries or tickets for dinner',()=>
  const cats=[...categories,{id:'dining.dinner'}];
  for(const merchant of ['Swiggy Instamart','Zepto','District']) {
   assert.equal(suggestCategory({...alert(merchant),occurredAt:'2026-10-29T21:00:00',timeSource:'bank',timeConfidence:'exact'},[],cats).categoryId,'dining');
-  assert.ok(['dining','dining.groceries'].includes(parseExpenseInput(`250 ${merchant}`,{actualTime:'2026-10-29T21:00:00'}).categoryId));
+  assert.ok(['dining','dining.quick-commerce'].includes(parseExpenseInput(`250 ${merchant}`,{actualTime:'2026-10-29T21:00:00'}).categoryId));
  }
  assert.equal(suggestCategory({...alert('Zomato'),occurredAt:'2026-10-29T21:00:00',timeSource:'bank',timeConfidence:'exact'},[],cats).categoryId,'dining.dinner');
 });

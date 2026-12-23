@@ -10,9 +10,9 @@ import { cn } from '@/lib/utils';
 
 const SECTIONS = [
   {label:'Everyday', ids:['dining','essentials','transport']},
-  {label:'Home & lifestyle', ids:['bills','shopping','entertainment','travel']},
+  {label:'Home & lifestyle', ids:['bills','shopping','gifts','entertainment','travel']},
   {label:'Health & learning', ids:['health','education']},
-  {label:'More categories', ids:['gifts','other','adjustment']},
+  {label:'More categories', ids:['other','adjustment']},
 ];
 
 /** Visual grouping only. All selections retain the user's existing category IDs. */

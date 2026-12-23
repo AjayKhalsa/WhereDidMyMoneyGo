@@ -1,11 +1,20 @@
 import type { ClassificationRule } from '@/lib/domain/types';
-import { classificationMerchantKey } from './merchant-identity';
+import { classificationMerchantKey, isGenericPayeeWord } from './merchant-identity';
 import { recognizedMerchants } from './merchant-recognition';
 import { automaticSubcategory } from './subcategory-recognition';
 import { isMealCategory, ruleConditionsMatch } from './time-rules';
 
 export const explicitCorrection = (rule: ClassificationRule) =>
   ['gmail-correction', 'manual-correction'].includes(rule.learningEvidence?.source ?? '');
+
+/** A platform's product line is stronger evidence than a prior order's item. */
+export function platformCategory(text: string): string | undefined {
+  const known = recognizedMerchants(text);
+  if (known.length !== 1) return;
+  const id = known[0]!.categoryId;
+  if (['dining.quick-commerce','dining.groceries','shopping.marketplace'].includes(id)) return id;
+  if (['Swiggy','Zomato'].includes(known[0]!.name)) return 'dining.delivery';
+}
 
 /** Weak, unscoped legacy meal guesses must not block stronger merchant evidence.
  * Explicit corrections, conditional rules and cross-family choices are preserved. */
@@ -14,6 +23,16 @@ function supersededLegacyRule(rule: ClassificationRule, text: string): boolean {
   // A single edited meal or repeated historic meals do not establish the
   // purpose of the next purchase. Preserve deliberately confirmed rules.
   if (isMealCategory(rule.categoryId) && (rule.confidence < 0.85 || rule.learningEvidence?.source === 'history')) return true;
+  if (!rule.learningEvidence && rule.confidence < 0.85 && normalise(rule.pattern).split(' ').every(isGenericPayeeWord)) return true;
+  const platform = platformCategory(text);
+  if (platform && platform !== rule.categoryId) {
+    if (platform === 'dining.quick-commerce' && isMealCategory(rule.categoryId)) return true;
+    if (rule.learningEvidence?.source === 'history') return true;
+    const oneOff = (rule.learningEvidence?.support ?? rule.timesApplied) <= 1;
+    const itemLabel = platform === 'dining.delivery' && rule.categoryId === 'dining.coffee'
+      || platform === 'shopping.marketplace' && rule.categoryId.split('.')[0] === 'gifts';
+    if (oneOff && itemLabel && rule.confidence < 0.85) return true;
+  }
   if (explicitCorrection(rule)) return false;
   const specific = automaticSubcategory(text);
   const refinement = rule.categoryId === 'bills.subscription' && ['bills.software','entertainment.ott'].includes(specific?.categoryId??'')

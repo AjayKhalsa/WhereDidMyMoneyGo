@@ -7,9 +7,7 @@ import type { Category } from "./types";
  * Two levels: a category answers "what financial bucket does this belong
  * to" (Food & Dining, Transport, ...); a child — the Type dimension —
  * answers "what specifically" (Lunch, Cab, ...) *only where that split is
- * actually useful*. Not every category has children: Essentials, Education,
- * Gifts and Other stay flat because breaking them down further wouldn't
- * earn its keep. Finer detail still like *who* you were with or *why*
+ * actually useful*. Finer detail such as *who* you were with or *why*
  * belongs to the separate `TransactionContext` dimension, scoped to
  * category+type by `contextScopeFor` in `contexts.ts` — see that file and
  * `types.ts`'s doc comment on `TransactionContext`.

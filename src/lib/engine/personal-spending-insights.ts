@@ -8,6 +8,16 @@ import {recognizedMerchants} from './merchant-recognition';
 import {merchantKey} from './merchant-identity';
 import {formatMoney} from '@/lib/domain/money';
 
+const FOOD_CHANNELS: Readonly<Record<string, string>> = {
+ 'dining.delivery': 'Delivery',
+ 'dining.groceries': 'Groceries',
+ 'dining.quick-commerce': 'Quick commerce',
+ 'dining.restaurant': 'Restaurants & refreshments',
+ 'dining.coffee': 'Restaurants & refreshments',
+ 'dining.tea': 'Restaurants & refreshments',
+ 'dining.bakery': 'Bakeries & desserts',
+};
+
 /** Additional views of recorded consumption, never rewritten categories or
  * estimated bank balances. Every headline retains its exact financial rows. */
 export function personalSpendingInsights(input:InsightInput):Insight[]{
@@ -18,14 +28,14 @@ export function personalSpendingInsights(input:InsightInput):Insight[]{
  const channels=new Map<string,Transaction[]>();
  for(const t of food){
   const m=metadata(t),specific=m.categoryId??'';
-  const channel=['dining.delivery','dining.groceries','dining.restaurant','dining.coffee','dining.tea'].includes(specific)?specific:automaticSubcategory(m.merchant??'')?.categoryId;
-  const label=channel==='dining.delivery'?'Delivery':channel==='dining.groceries'?'Groceries':['dining.restaurant','dining.coffee','dining.tea'].includes(channel??'')?'Restaurants & refreshments':'Other recorded dining';
+  const channel=FOOD_CHANNELS[specific] ? specific : automaticSubcategory(m.merchant??'')?.categoryId;
+  const label=FOOD_CHANNELS[channel??''] ?? 'Other recorded dining';
   channels.set(label,[...channels.get(label)??[],t]);
  }
  const foodTotal=netSpending(food,transactions);
  if(foodTotal>=100000&&channels.size>=2){
   const summary=[...channels].map(([label,list])=>({label,net:netSpending(list,transactions)})).sort((a,b)=>b.net-a.net);
-  out.push({id:'food-channels',kind:'food-mix',tone:'neutral',eyebrow:'Your food habits',title:'Delivery, groceries and eating out',amount:foodTotal,basis:'spending',body:summary.map(s=>`${s.label}: ${formatMoney(s.net)}`).join(' · ')+'. Recorded refunds are included; unclassified dining stays separate.',transactions:food,priority:48,action:'See food payments'});
+  out.push({id:'food-channels',kind:'food-mix',tone:'neutral',eyebrow:'Your food habits',title:'How you spend on food',amount:foodTotal,basis:'spending',body:summary.map(s=>`${s.label}: ${formatMoney(s.net)}`).join(' · ')+'. Recorded refunds are included; unclassified dining stays separate.',transactions:food,priority:48,action:'See food payments'});
  }
  const split=categoryPaymentSources(rows,transactions,accounts,()=> 'all').get('all')??[];
  if(netSpending(rows,transactions)>=100000&&split.filter(s=>s.outgoing>0).length>=2){

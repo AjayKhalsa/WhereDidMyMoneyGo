@@ -2,9 +2,9 @@ import {smallExpenseDefault,transportAutoCategory,smallExpenseRules} from '@/lib
 import { automaticSubcategory } from "@/lib/engine/subcategory-recognition";
 import type { Category, ClassificationRule, Transaction, TransactionContext } from "@/lib/domain/types";
 import { deriveRulePattern, learnFromEntry } from "@/lib/engine/learning";
-import { explicitCorrection, preserveRuleLeaf, ruleMerchantAlias, selectClassificationRule } from "@/lib/engine/classification-rules";
+import { explicitCorrection, platformCategory, preserveRuleLeaf, ruleMerchantAlias, selectClassificationRule } from "@/lib/engine/classification-rules";
 import { classificationMerchantKey, merchantPayee } from "@/lib/engine/merchant-identity";
-import { recognizedMerchants, diningBusiness, mealEligibleMerchant } from "@/lib/engine/merchant-recognition";
+import { ambiguousCommercePayee, recognizedMerchants, diningBusiness, mealEligibleMerchant } from "@/lib/engine/merchant-recognition";
 import { isMealCategory, timedMealCategory } from "@/lib/engine/time-rules";
 import { validWallTime } from "@/lib/domain/transaction-time";
 import type { Alert } from "./alerts";
@@ -70,10 +70,13 @@ export function suggestCategory(a: Alert, rules: ClassificationRule[], categorie
   }
   if(conflictingPayees.includes(key))return unknown('Conflicting historical categories for this payee.');
   const payee=merchantPayee(a.merchant);
+  if(ambiguousCommercePayee(payee))return unknown("Payment provider shown without a merchant or purchase purpose.");
   const specific=automaticSubcategory(payee);
-  if(specific&&valid.has(specific.categoryId)) {
+  const legacyCategory = (id: string) => id === 'dining.quick-commerce' && valid.has('dining.groceries') ? 'dining.groceries' : undefined;
+  const specificCategory = specific && (valid.has(specific.categoryId) ? specific.categoryId : legacyCategory(specific.categoryId));
+  if(specific&&specificCategory) {
     const meal=specific.mealEligible?mealSuggestion(specific.parentId):undefined;
-    return meal??{categoryId:specific.categoryId,confidence:0.92,source:'vocabulary',reason:specific.reason,needsReview:false,contexts:[]};
+    return meal??{categoryId:specificCategory,confidence:0.92,source:'vocabulary',reason:specific.reason,needsReview:false,contexts:[]};
   }
   const known=recognizedMerchants(payee);
   if(known.length>1)return unknown("Multiple merchant identities in this payee; confirm the category.");
@@ -93,6 +96,10 @@ export function historicalRules(transactions: Transaction[], existing: Classific
   for(const t of transactions){if(t.type!=='EXPENSE'||t.amount<=0||t.isRefund||t.reversesTransactionId||!t.categoryId||['other','adjustment'].includes(t.categoryId))continue;const key=classificationMerchantKey(t.merchant||t.description);if(!key||key.length<4||['home','office','work','expense','payment','shopping','dinner','lunch','breakfast','snacks','auto','cab','transport','food','groceries'].includes(key))continue;groups.set(key,[...(groups.get(key)??[]),t]);}
   const rules:ClassificationRule[]=[], conflicts:string[]=[];
   for(const [key,rows] of groups){
+    const platform=platformCategory(key);
+    // A marketplace's prior item categories and an older quick-commerce
+    // label are not evidence about an unspecified new order.
+    if(platform && platform!=='dining.delivery')continue;
     if(new Set(rows.map(t=>t.categoryId)).size!==1){
       const specific=automaticSubcategory(key)?.categoryId;
       const compatible = specific && (['bills.software','entertainment.ott'].includes(specific) && rows.every(t=>['bills.subscription',specific].includes(t.categoryId!))
