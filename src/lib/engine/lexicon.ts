@@ -41,7 +41,7 @@ export const MERCHANTS: MerchantEntry[] = [
   { name: "District", aliases: ["district"], categoryId: "dining" },
   // Groceries / quick-commerce
   { name: "Blinkit", aliases: ["blinkit", "grofers"], categoryId: "dining.quick-commerce" },
-  { name: "Zepto", aliases: ["zepto"], categoryId: "dining.quick-commerce" },
+  { name: "Zepto", aliases: ["zepto", "zeptonow", "zepto now"], categoryId: "dining.quick-commerce" },
   { name: "Instamart", aliases: ["instamart"], categoryId: "dining.quick-commerce" },
   { name: "BigBasket", aliases: ["bigbasket", "big basket"], categoryId: "dining.groceries" },
   { name: "DMart", aliases: ["dmart", "d mart", "dmart ready", "dmartready"], categoryId: "dining.groceries" },

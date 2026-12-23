@@ -58,7 +58,7 @@ export function automaticSubcategory(text:string):SubcategoryEvidence|undefined 
     [/\b(?:pharmacy|pharmacies|chemist|chemists|medical store|medical stores)\b/,'health.medicine','Explicit pharmacy or chemist business descriptor.'],
     [/\b(?:beauty salon|hair salon|haircut|barber shop|barbershop|salon and spa|nail salon)\b/,'shopping.salon','Explicit salon or grooming service.'],
     [/\b(?:beauty products|skincare products|makeup products|cosmetics purchase)\b/,'shopping.beauty','Explicit beauty or personal-care products.'],
-    [/\b(?:pet food|pet supplies|pet store|vet clinic|veterinary clinic)\b/,'essentials.pets','Explicit pet-care purchase.'],
+    [/\b(?:hospital bill|hospital fees|hospital admission)\b/,'health.hospital','Explicit hospital bill.'],
   ];
   if(/\b(?:equipment|supplier|supplies|wholesale|consultancy|software|academy|school)\b/.test(value)&&/\b(?:pharmacy|salon|chemist)\b/.test(value))return;
   const matches=signals.filter(([pattern,id])=>pattern.test(value) && (!known.length || known[0]!.categoryId.split('.')[0]===id.split('.')[0]));

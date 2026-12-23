@@ -64,5 +64,5 @@ export function mealEligibleMerchant(text: string): boolean {
 
 /** A payment intermediary on its own gives no purchase category. */
 export function ambiguousCommercePayee(text: string): boolean {
-  return /^(?:\d+ )?(?:amazon pay(?: india)?|razorpay|cashfree(?: payments)?|payu(?: payments)?|juspay(?: technologies)?|pine labs|ccavenue)(?: (?:private|pvt))?(?: (?:limited|ltd))?$/.test(normalized(text));
+  return /^(?:\d+ )?(?:amazon pay(?: india)?|razorpay|cashfree(?: payments)?|payu(?: payments)?|juspay(?: technologies)?|pine labs|ccavenue|ola financial services|ola ?money(?: wallet)?)(?: (?:private|pvt))?(?: (?:limited|ltd))?$/.test(normalized(text));
 }

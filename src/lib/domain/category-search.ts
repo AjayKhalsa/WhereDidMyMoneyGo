@@ -1,6 +1,7 @@
 /** Search vocabulary only; never renames saved IDs or labels. */
 export const CATEGORY_SEARCH_ALIASES:Record<string,string[]>={
   'health.medicine':['pharmacy','chemist','medicines'],
+  'health.hospital':['medical','hospital','sushrut','chembur hospital project trust'],
   'shopping.personal':['personal care','skincare','cosmetics','grooming'],
   'shopping.beauty':['nykaa','tira','purplle','skincare','cosmetics','makeup','personal care'],
   'shopping.salon':['salon','spa','haircut','barber','grooming','lakme salon'],
@@ -15,7 +16,6 @@ export const CATEGORY_SEARCH_ALIASES:Record<string,string[]>={
   'gifts.cash':['shagun','cash gift','gift money'],
   'gifts.flowers':['bouquet','hamper','floweraura','fnp','igp'],
   'gifts.cards':['gift card','gift voucher','gyftr'],
-  'essentials.pets':['pet food','pet supplies','heads up for tails','supertails'],
   'bills.software':['apps','software','chatgpt','openai','claude','anthropic','notion','dropbox','icloud','google one','microsoft 365','adobe','canva','copilot'],
   'bills.professional':['professional services','chartered accountant','ca fees','tax filing','legal fees','notary'],
   'bills.bank-fees':['bank charges','minimum balance','annual fee','late payment fee','atm fee','forex markup'],

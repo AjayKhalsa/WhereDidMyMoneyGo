@@ -1,31 +1,42 @@
 "use client";
 
+import { useState } from "react";
 import { useFinance } from "@/lib/hooks/use-finance";
 import { useMoneyText } from "@/lib/hooks/use-privacy";
 import type { BudgetPlan } from "@/lib/engine/budgets";
 import { LazyDetails } from "@/components/ui/lazy-details";
 import { ProgressTrack } from "@/components/ui/progress-track";
+import { TransactionDetailSheet } from "@/components/transactions/transaction-detail-sheet";
 
 function BudgetEntries({ ids }: { ids: string[] }) {
-  const { transactionIndex: index } = useFinance();
+  const { transactionIndex: index, categories } = useFinance();
+  const [selected, setSelected] = useState<string>();
   const money = useMoneyText();
   return (
-    <ul className="max-h-52 space-y-2 overflow-auto">
+    <>
+    <ul className="max-h-64 divide-y divide-line overflow-auto">
       {ids.map(id => {
         const transaction = index.originalById.get(id);
         if (!transaction) return null;
         const personal = index.personalById.get(id)?.amount ?? transaction.amount;
         return (
-          <li key={id} className="flex justify-between gap-3">
-            <span>{transaction.date.slice(0, 10)} · {transaction.merchant || transaction.description}</span>
-            <span className="shrink-0 text-right tnum">
-              {transaction.isRefund ? "−" : ""}{money(personal)}
-              {personal !== transaction.amount && <span className="block text-ink-tertiary">{money(transaction.amount)} bank</span>}
-            </span>
+          <li key={id}>
+            <button type="button" onClick={() => setSelected(id)} className="flex min-h-12 w-full justify-between gap-3 rounded-lg px-1 py-2.5 text-left hover:bg-surface-hover">
+              <span className="min-w-0">
+                <span className="block truncate font-medium text-ink">{transaction.merchant || transaction.description}</span>
+                <span className="mt-0.5 block text-ink-tertiary">{transaction.date.slice(0, 10)} · {categories.nameOf(transaction.categoryId)}</span>
+              </span>
+              <span className="shrink-0 text-right tnum">
+                {transaction.isRefund ? "−" : ""}{money(personal)}
+                {personal !== transaction.amount && <span className="block text-ink-tertiary">{money(transaction.amount)} bank</span>}
+              </span>
+            </button>
           </li>
         );
       })}
     </ul>
+    {selected && <TransactionDetailSheet id={selected} onClose={() => setSelected(undefined)} />}
+    </>
   );
 }
 

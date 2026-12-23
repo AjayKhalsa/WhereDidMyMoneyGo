@@ -1,54 +1,85 @@
 "use client";
 
+import { useState } from "react";
+import { Check, ChevronRight, Search } from "lucide-react";
 import { categorySearchMatch } from "@/lib/domain/category-search";
-import { useState } from 'react';
-import { Check, Search } from 'lucide-react';
-import { CategoryIcon, categoryTone } from '@/components/ui/category-icon';
-import type { CategoryLookup } from '@/lib/domain/categories';
-import { TextField } from '@/components/ui/fields';
-import { cn } from '@/lib/utils';
+import { CategoryIcon, categoryTone } from "@/components/ui/category-icon";
+import type { CategoryLookup } from "@/lib/domain/categories";
+import type { Category } from "@/lib/domain/types";
+import { TextField } from "@/components/ui/fields";
+import { cn } from "@/lib/utils";
 
-const SECTIONS = [
-  {label:'Everyday', ids:['dining','essentials','transport']},
-  {label:'Home & lifestyle', ids:['bills','shopping','gifts','entertainment','travel']},
-  {label:'Health & learning', ids:['health','education']},
-  {label:'More categories', ids:['other','adjustment']},
-];
+const PRIORITY_TYPES: Record<string, string[]> = {
+  dining: ["dining.delivery", "dining.quick-commerce", "dining.restaurant", "dining.coffee"],
+  transport: ["transport.auto", "transport.cab", "transport.train", "transport.fuel"],
+  gifts: ["gifts.personal", "gifts.cash", "gifts.flowers", "gifts.donations"],
+  shopping: ["shopping.marketplace", "shopping.clothing", "shopping.electronics", "shopping.beauty"],
+  health: ["health.hospital", "health.medicine", "health.doctor", "health.tests"],
+};
 
-/** Visual grouping only. All selections retain the user's existing category IDs. */
-export function CategoryBrowser({categories, recentIds=[], value, onChange, className}: {
-  categories:CategoryLookup; recentIds?:string[]; value?:string; onChange:(id:string)=>void; className?:string;
+/** Offer direct type choices while keeping full categories and custom leaves selectable. */
+export function CategoryBrowser({ categories, usedIds = [], value, onChange, className }: {
+  categories: CategoryLookup;
+  usedIds?: string[];
+  value?: string;
+  onChange: (id: string) => void;
+  className?: string;
 }) {
-  const [query,setQuery]=useState('');
-  const needle=query.trim().toLocaleLowerCase();
-  const selected=categories.groupOf(value ?? "")?.id ?? value;
-  const matches=categories.groups.filter(c=>[c,...categories.leavesOf(c.id)].some(row=>categorySearchMatch(row.id,row.name,needle)));
-  const assigned=new Set(SECTIONS.flatMap(s=>s.ids));
-  const sections=needle ? [{label:`Search results · ${matches.length}`, ids:matches.map(c=>c.id)}] : [
-    ...SECTIONS,
-    {label:'Your categories',ids:categories.groups.filter(c=>!assigned.has(c.id)).map(c=>c.id)},
-  ];
-  return <div className={cn('space-y-5',className)}>
-    <TextField placeholder="Search categories or types" value={query} onChange={e=>setQuery(e.target.value)} prefix={<Search className="h-4 w-4" aria-hidden="true" />} aria-label="Search categories" />
-    {!needle && recentIds.length>0 && <div>
-      <p className="mb-2 text-xs font-medium text-ink-secondary">Recently used</p>
-      <div className="flex flex-wrap gap-2">{recentIds.filter(id=>categories.groups.some(c=>c.id===id)).map(id=><button type="button" key={id} onClick={()=>onChange(id)} aria-pressed={selected===id} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-3 text-sm text-ink hover:bg-surface-hover"><CategoryIcon id={id} className="h-4 w-4"/>{categories.nameOf(id)}</button>)}</div>
-    </div>}
-    {sections.map(section=>{
-      const rows=section.ids.map(id=>categories.groups.find(c=>c.id===id)).filter(c=>!!c);
-      if(!rows.length)return null;
-      return <section key={section.label} aria-label={section.label}>
-        <h3 className="mb-2 text-xs font-semibold text-ink-secondary">{section.label}</h3>
-        <div className="grid grid-cols-2 gap-2">{rows.map(category=>{
-          const children=categories.leavesOf(category.id).filter(c=>!needle||categorySearchMatch(category.id,category.name,needle)||categorySearchMatch(c.id,c.name,needle));
-          return <button key={category.id} type="button" onClick={()=>onChange(category.id)} aria-pressed={selected===category.id} className={cn('relative flex min-h-[76px] min-w-0 w-full items-center gap-2 rounded-xl border border-line bg-surface px-2.5 py-3 text-left hover:bg-surface-hover focus-visible:outline focus-visible:outline-2', selected===category.id&&'border-accent bg-accent-soft')}>
-            <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-full',categoryTone(category.id))}><CategoryIcon id={category.id}/></span>
-            <span className="min-w-0 flex-1"><span className="block break-words text-[13px] font-medium text-ink">{category.name}</span>{children.length>0&&<span className="mt-0.5 block truncate text-[10px] text-ink-secondary">{children.slice(0,2).map(c=>c.name).join(' · ')}{children.length>2?'…':''}</span>}</span>
-            {selected===category.id?<Check className="absolute right-1 top-1 h-3 w-3 text-accent" aria-label="Selected" />:null}
-          </button>;
-        })}</div>
-      </section>;
-    })}
-    {matches.length===0&&<p role="status" className="py-4 text-center text-sm text-ink-secondary">No categories match “{query}”. <button type="button" className="underline" onClick={()=>setQuery('')}>Clear search</button></p>}
-  </div>;
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLocaleLowerCase();
+  const selectedGroup = categories.groupOf(value ?? "")?.id;
+  const used = usedIds.slice(0, 5).map(id => categories.byId.get(id)).filter((c): c is Category => !!c);
+  const matches = needle ? categories.groups.flatMap(group => {
+    const children = categories.leavesOf(group.id).filter(row => categorySearchMatch(row.id, row.name, needle));
+    return categorySearchMatch(group.id, group.name, needle) ? [group, ...children] : children;
+  }) : [];
+  const groups = [...categories.groups].sort((a,b) => {
+    const rank = (id: string) => usedIds.findIndex(usedId => categories.groupOf(usedId)?.id === id);
+    const ar = rank(a.id), br = rank(b.id);
+    return (ar < 0 ? Infinity : ar) - (br < 0 ? Infinity : br) || a.order - b.order;
+  });
+
+  const shortcut = (row: Category, showGroup = false) => (
+    <button key={row.id} type="button" onClick={() => onChange(row.id)} aria-pressed={value === row.id}
+      className={cn("inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 text-left text-xs font-medium hover:bg-surface-hover",
+        value === row.id ? "border-accent bg-accent-soft" : "border-line")}>
+      <CategoryIcon id={row.id} parentId={row.parentId ?? undefined} className="h-4 w-4 shrink-0"/>
+      <span>{row.name}{showGroup && row.parentId && <span className="block text-[10.5px] font-normal text-ink-secondary">{categories.nameOf(row.parentId)}</span>}</span>
+      {value === row.id && <Check className="ml-auto h-3.5 w-3.5 shrink-0 text-accent" aria-hidden/>}
+    </button>
+  );
+
+  return (
+    <div className={cn("space-y-4", className)}>
+      <TextField placeholder="Search e.g. gift, Blinkit, pharmacy" value={query} onChange={e => setQuery(e.target.value)}
+        prefix={<Search className="h-4 w-4" aria-hidden/>} aria-label="Search categories"/>
+      {needle ? (
+        matches.length ? <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">{matches.map(row => shortcut(row, true))}</div>
+          : <p role="status" className="py-4 text-center text-sm text-ink-secondary">No categories match “{query}”.</p>
+      ) : (
+        <>
+          {used.length > 0 && <section aria-label="Most used">
+            <h3 className="mb-2 text-xs font-semibold text-ink-secondary">Most used</h3>
+            <div className="flex flex-wrap gap-1.5">{used.map(row => shortcut(row))}</div>
+          </section>}
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {groups.map(group => {
+              const types = categories.leavesOf(group.id);
+              const typeIds = [...new Set([...(PRIORITY_TYPES[group.id] ?? []), ...usedIds, ...types.map(row => row.id)])];
+              const featured = typeIds.flatMap(id => types.filter(row => row.id === id)).slice(0, 4);
+              return <section key={group.id} className={cn("rounded-xl border bg-surface px-3 pb-2.5", selectedGroup === group.id ? "border-accent/50" : "border-line")}>
+                <button type="button" onClick={() => onChange(group.id)} aria-pressed={value === group.id}
+                  className="flex min-h-12 w-full items-center gap-2 text-left text-sm font-semibold">
+                  <span className={cn("grid h-7 w-7 place-items-center rounded-lg", categoryTone(group.id))}><CategoryIcon id={group.id}/></span>
+                  <span className="flex-1">{group.name}</span>
+                  {types.length > 0 && <ChevronRight className="h-4 w-4 text-ink-tertiary" aria-hidden/>}
+                </button>
+                {featured.length > 0 && <div className="flex flex-wrap gap-1.5">{featured.map(row => shortcut(row))}</div>}
+              </section>;
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
 }

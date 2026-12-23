@@ -5,7 +5,7 @@ import { categorySearchMatch } from "@/lib/domain/category-search";
 import { INDIAN_MERCHANTS } from "@/lib/engine/indian-merchants";
 import { deriveRulePattern } from "@/lib/engine/learning";
 import { canQuickSave, parseExpenseInput } from "@/lib/engine/parser";
-import { suggestCategory } from "@/lib/gmail/classification";
+import { classifiedAlert, suggestCategory } from "@/lib/gmail/classification";
 import type { Alert } from "@/lib/gmail/alerts";
 import { buildImportDrafts } from "@/lib/import/build-drafts";
 import { makeRule } from "../helpers/factories";
@@ -30,6 +30,7 @@ test("specific products take priority over parent brands and quick commerce keep
     "BLINKIT GOVIND M": "dining.quick-commerce",
     "Grofers India": "dining.quick-commerce",
     "Zepto Marketplace": "dining.quick-commerce",
+    "ZEPTONOW": "dining.quick-commerce",
     "SWIGGY INSTAMART PRIVATE LIMITED": "dining.quick-commerce",
     "BIG BASKET NOW": "dining.quick-commerce",
     "JIO MART": "dining.quick-commerce",
@@ -47,11 +48,14 @@ test("specific products take priority over parent brands and quick commerce keep
     "Example Café Bandra": "dining.coffee",
     "Example Bakery": "dining.bakery",
     "Example Brewing Company Pub": "dining.drinks",
+    "CHEMBUR HOSP PRO TRST AC SUSHRUT HS AND RE": "health.hospital",
+    "FOODTEMPT HOSPITALITY PRIVATE LIMITED": "dining.restaurant",
   };
   for (const [name,id] of Object.entries(payments)) {
     const occurredAt = "2026-12-21T22:13:00";
-    assert.equal(suggestCategory({...bankAlert(name), occurredAt, timeSource:"bank", timeConfidence:"exact"}, [], categories).categoryId, id, name);
-    assert.equal(parseExpenseInput(`300 ${name}`, {actualTime:occurredAt}).categoryId, id, name);
+    const actual = name.startsWith("FOODTEMPT") ? undefined : occurredAt;
+    assert.equal(suggestCategory({...bankAlert(name), occurredAt:actual, timeSource:"bank", timeConfidence:"exact"}, [], categories).categoryId, id, name);
+    assert.equal(parseExpenseInput(`300 ${name}`, {actualTime:actual}).categoryId, id, name);
   }
   const [statement] = buildImportDrafts([{ date:"2026-12-21", narration:"UPI-ZEPTO CAFE-example@upi-123456789012", withdrawal:30000,deposit:0 }], "bank", [], []);
   assert.equal(statement?.categoryId, "dining.delivery");
@@ -96,4 +100,8 @@ test("one-off item corrections, ambiguous gateways and financial purpose are bou
   }
   assert.equal(suggestCategory({...bankAlert("Flipkart Minutes"),direction:"credit"}, [], categories).needsReview, true);
   assert.equal(suggestCategory({...bankAlert("Flipkart Minutes"),special:true}, [], categories).needsReview, true);
+  const wallet = bankAlert("OLA FINANCIAL SERVICES PRIVATE LIMITED");
+  assert.equal(classifiedAlert(wallet, [], categories).special, true);
+  assert.equal(suggestCategory(wallet, [], categories).needsReview, true);
+  assert.equal(suggestCategory(bankAlert("Ola Cabs"), [], categories).categoryId, "transport.cab");
 });

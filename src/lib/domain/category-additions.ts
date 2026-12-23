@@ -25,5 +25,5 @@ export const CATEGORY_ADDITIONS = [
   {id:'shopping.marketplace', parentId:'shopping', name:'Online marketplaces'},
   {id:'shopping.beauty', parentId:'shopping', name:'Beauty & personal care'},
   {id:'shopping.salon', parentId:'shopping', name:'Salons & grooming'},
-  {id:'essentials.pets', parentId:'essentials', name:'Pet care'},
+  {id:'health.hospital', parentId:'health', name:'Hospital'},
 ] as const;

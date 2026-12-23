@@ -19,13 +19,15 @@ The category defaults use the seller or service named in the bank alert. Order d
 | Nykaa, Tira, Purplle or a recognised beauty retailer | Shopping → Beauty & personal care |
 | Lakmé Salon, Enrich, Naturals Salon or an explicit haircut | Shopping → Salons & grooming |
 | Apollo Pharmacy, Tata 1mg, PharmEasy or Wellness Forever | Health & Fitness → Medicine |
+| Sushrut Hospital or an explicit hospital bill | Health & Fitness → Hospital |
 | Tata 1mg Labs, Apollo Diagnostics, Thyrocare or Metropolis | Health & Fitness → Medical tests |
 | FNP, IGP, FlowerAura or a stated bouquet or gift hamper | Gifts → Flowers & hampers |
 | GyFTR or an explicit gift card or gift voucher | Gifts → Gift cards |
 | A stated birthday gift, gift for someone, or money given as shagun | Gifts → Gifts for people or Cash gifts |
-| Heads Up For Tails, Supertails or a stated pet food purchase | Essentials → Pet care |
 
 Gift recipients can be entered in the description. Gift categories also support the existing People and Occasion tags. A payment to a person's name alone carries no gift inference. A marketplace name alone carries no item or recipient inference. Amazon Prime and Prime Video keep their separate membership and streaming labels. Unidentified payment processors remain reviewable.
+
+The tagging picker shows the most-used categories and types from the last 90 days. Search by category or merchant to apply a type directly. Budget entries show their ledger category and open the transaction for review.
 
 The same merchant evidence serves Gmail, quick entry, pasted alerts and statement drafts. Quick commerce, cafés and bakeries keep their purpose at any time of day. An explicit product name takes priority over its parent brand. A single snack, coffee or gift correction attached to a multi-purpose platform is evidence for that order. Persistent and conditional rules continue to represent intentional merchant preferences. Historic expense categories are outside this release.
 
@@ -37,3 +39,4 @@ The same merchant evidence serves Gmail, quick entry, pasted alerts and statemen
 - Tea Post and Third Wave document their café operations. Theobroma describes its bakery products. Time Out identifies individual Mumbai cafés. [Tea Post](https://teapost.in/our-cafes) · [Third Wave](https://thirdwavecoffee.in/pages/cafes) · [Theobroma](https://theobroma.in/about) · [Time Out Mumbai](https://www.timeout.com/mumbai/restaurants/best-cafes)
 - Tata and Reliance classify Croma and Reliance Digital as electronics, and identify their pharmacy and beauty brands separately. [Tata Digital](https://www.tatadigital.in/what-we-do) · [Reliance Retail](https://relianceretail.com/our-business.html)
 - FNP describes its occasion gifting range. GyFTR describes its branded gift card business. [FNP](https://www.fnp.com/llms.txt) · [GyFTR](https://gyftr.com/about-us)
+- The Chembur Hospital Project Trust operates Sushrut Hospital. FoodTempt operates food courts and corporate canteens. Ola Financial Services issues the OlaMoney wallet. [Sushrut Hospital](https://sushruthospital.org/) · [FoodTempt](https://foodtempt.com/) · [OlaMoney](https://www.olamoney.com/olamoney-wallet/index.html)
