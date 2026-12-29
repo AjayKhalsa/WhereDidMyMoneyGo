@@ -42,7 +42,7 @@ export class UnreadableStatementError extends Error {
 
 /** "24/07/26", "26/07/2026", "16-05-2026" — day-month-year with either separator, 2 or 4 digit year. */
 export function parseFlexibleDMYDate(raw: string): string | null {
-  const match = raw.trim().match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2}|\d{4})$/);
+  const match = raw.trim().match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})$/);
   if (!match) return null;
   const day = Number(match[1]);
   const month = Number(match[2]);

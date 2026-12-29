@@ -9,6 +9,7 @@ import { indiaNow, transactionOccurredBy } from "@/lib/domain/transaction-time";
 import { useFinance } from "@/lib/hooks/use-finance";
 import { maskFigure, useBalancesHidden } from "@/lib/hooks/use-privacy";
 import type { GrowwAllocation } from "@/lib/gmail/investment-notices";
+import { mutualFundBank } from "@/lib/domain/investment-funding";
 
 const endpoint = "/api/gmail/investment-allocations";
 
@@ -53,15 +54,18 @@ function AllocationOrder({ order, expanded, onToggle, onSaved }: {
   const format = (amount: number) => hidden ? maskFigure(formatMoneyPrecise(amount)) : formatMoneyPrecise(amount);
   const { candidate, transaction_id } = order;
   const payment = db?.transactions.find(row => row.id === transaction_id && row.type === "INVESTMENT");
+  const fundingIds = order.investment_funding_ids ?? [];
+  const grouped = fundingIds.length > 0;
+  const verifiedGroup = grouped && fundingIds.every(id => db?.transactions.some(row => row.id === id && row.type === "INVESTMENT"));
   return <div className="space-y-2 border-t border-line pt-3">
     <p className="text-sm font-medium">{candidate.scheme}</p>
     <p className="text-xs text-ink-secondary">{format(candidate.netAmount)} allocated{candidate.units && ` · ${hidden ? maskFigure(candidate.units) : candidate.units} units`}</p>
     <p className="text-xs text-ink-tertiary">
       {payment ? `Bank debit recorded · ${format(payment.amount)} · ${payment.date.slice(0, 10)}`
-        : transaction_id ? "Linked payment unavailable" : "Bank debit pending"}
+        : verifiedGroup ? "Bank debits verified together" : transaction_id || grouped ? "Linked payment needs review" : "Bank debit pending"}
     </p>
-    {!transaction_id && <Button size="sm" variant="quiet" aria-expanded={expanded} onClick={onToggle}>{expanded ? "Close" : "Record or link bank debit"}</Button>}
-    {expanded && !transaction_id && <DebitForm order={order} onSaved={onSaved} />}
+    {!transaction_id && !grouped && <Button size="sm" variant="quiet" aria-expanded={expanded} onClick={onToggle}>{expanded ? "Close" : "Record or link bank debit"}</Button>}
+    {expanded && !transaction_id && !grouped && <DebitForm order={order} onSaved={onSaved} />}
   </div>;
 }
 
@@ -78,7 +82,8 @@ function DebitForm({ order, onSaved }: { order: GrowwAllocation; onSaved: (id: s
     .sort((a, b) => b.date.localeCompare(a.date));
   const [mode, setMode] = useState<"link" | "record">(payments.length ? "link" : "record");
   const [transactionId, setTransaction] = useState("");
-  const [accountId, setAccount] = useState(activeBanks.length === 1 ? activeBanks[0]!.id : "");
+  const [accountId, setAccount] = useState(() => mutualFundBank(db?.profile, accounts)?.id
+    ?? (activeBanks.length === 1 ? activeBanks[0]!.id : ""));
   const [investmentId, setInvestment] = useState(activeFunds.length === 1 ? activeFunds[0]!.id : "");
   const [date, setDate] = useState("");
   const [input, setInput] = useState("");

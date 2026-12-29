@@ -18,6 +18,8 @@ export type AccountType = "BANK" | "CASH" | "CREDIT_CARD" | "INVESTMENT";
 export type Paise = number;
 
 export interface UserProfile {
+  /** Preferred funding account for new mutual fund contributions. */
+  mutualFundAccountId?: string | null;
   /** Versioned monthly plans; stored with the profile in both backends. */
   budgetPlans?: import("@/lib/engine/budgets").BudgetPlan[];
   id: string;

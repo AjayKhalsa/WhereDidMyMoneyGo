@@ -11,10 +11,10 @@ export async function GET(request: NextRequest) {
     const db = admin();
     const [pending, settled] = await Promise.all([
       completeLoad((from, to) => db.from("gmail_messages")
-        .select("message_id,transaction_id,candidate,status,reason", { count: "exact" })
+        .select("message_id,transaction_id,investment_funding_ids,candidate,status,reason", { count: "exact" })
         .eq("user_id", user.id).eq("status", "review").eq("reason", VERIFIED_ALLOCATION_REASON)
         .eq("candidate->>provider", "Groww").order("created_at", { ascending: false }).order("message_id").range(from, to), row => row.message_id),
-      db.from("gmail_messages").select("message_id,transaction_id,candidate,status,reason")
+      db.from("gmail_messages").select("message_id,transaction_id,investment_funding_ids,candidate,status,reason")
         .eq("user_id", user.id).eq("status", "logged").eq("reason", LINKED_ALLOCATION_REASON)
         .order("created_at", { ascending: false }).order("message_id").limit(20),
     ]);
@@ -48,7 +48,12 @@ export async function POST(request: NextRequest) {
     } else {
       throw new GmailError("Choose a saved debit or enter the verified bank debit details.");
     }
-    const result = await admin().rpc("gmail_settle_groww_allocation", params);
+    const db = admin();
+    const receipt = await db.from("gmail_messages").select("investment_funding_ids").eq("user_id", user.id)
+      .eq("message_id", body.messageId).maybeSingle();
+    if (receipt.error) throw receipt.error;
+    if (receipt.data?.investment_funding_ids?.length) throw new GmailError("The statement debits were already verified together for these orders.", 409);
+    const result = await db.rpc("gmail_settle_groww_allocation", params);
     if (result.error) throw new GmailError("The bank debit could not be saved. Check the posting date and bank details.", 409);
     if (result.data?.status === "review") throw new GmailError(result.data.reason ?? "Review the bank debit.", 409);
     if (!["logged", "matched"].includes(result.data?.status)) throw new GmailError("Could not save the bank debit.", 409);

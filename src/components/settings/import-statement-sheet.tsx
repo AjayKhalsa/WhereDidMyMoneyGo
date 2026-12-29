@@ -7,7 +7,8 @@ import { useMoneyText } from '@/lib/hooks/use-privacy';
 import { checkStatementBalance, deleteTransactions, importTransactions } from "@/lib/data/actions";
 import { balanceAt } from "@/lib/engine/reconciliation";
 import { cleanBankNarration } from "@/lib/engine/narration";
-import { isMutualFundPayee } from "@/lib/engine/investment-payee";
+import { growwAchReference, isMutualFundPayee } from "@/lib/engine/investment-payee";
+import { tryParseIciciPdf } from "@/lib/import/icici-pdf-parser";
 import { sourceDigest } from "@/lib/import/identity";
 import {possibleRecordedSplits,recordedSplitGroups} from '@/lib/import/split-settlements';
 import {reviewCreditPurpose,reviewImportCategory,type CreditPurpose} from '@/lib/import/credit-purpose';
@@ -136,9 +137,14 @@ export function ImportStatementSheet({
     try {
       const fileHash = await sourceDigest(await file.arrayBuffer());
       setSourceHash(fileHash);
-      const statementRows = isXls
-        ? parseStatementXls(await extractXlsRows(file))
-        : parseHdfcStatement(await extractPdfRows(file, requestPassword));
+      const pdf = isXls ? null : await extractPdfRows(file, requestPassword);
+      const icici = pdf && tryParseIciciPdf(pdf);
+      const selected = db?.accounts.find(account => account.id === accountId);
+      const selectedTail = selected?.hint?.match(/\d{4}$/)?.[0];
+      if (icici && selectedTail && icici.accountTail && selectedTail !== icici.accountTail) {
+        throw new Error("This ICICI statement belongs to a different account. Select the bank account printed on the statement.");
+      }
+      const statementRows = pdf ? icici?.rows ?? parseHdfcStatement(pdf) : parseStatementXls(await extractXlsRows(file));
       const drafts = buildImportDrafts(
         statementRows,
         accountId!,
@@ -149,7 +155,9 @@ export function ImportStatementSheet({
       setClosing(last?.balance === undefined ? null : { date: last.date, balance: last.balance });
       setRows(
         drafts.map((d, index) => {
-          const matchingFunds = d.type === "INVESTMENT" && isMutualFundPayee(cleanBankNarration(d.rawNarration).cleaned)
+          const mutualFund = isMutualFundPayee(cleanBankNarration(d.rawNarration).cleaned)
+            || (db?.profile.mutualFundAccountId === accountId && !!growwAchReference(d.rawNarration));
+          const matchingFunds = d.type === "INVESTMENT" && mutualFund
             ? holdings.filter(i => i.kind === "MUTUAL_FUND") : [];
           return { ...d, included: !d.needsCreditReview && !d.isLikelyDuplicate && d.possibleMatchIds.length === 0 && d.possibleSplitIds.length===0,
             investmentId: matchingFunds.length === 1 ? matchingFunds[0]!.id : undefined,
@@ -259,7 +267,7 @@ export function ImportStatementSheet({
           onClose();
         }}
         title="Import a statement"
-        description="HDFC, ICICI, or Axis — Excel, CSV, or HDFC PDF"
+        description="HDFC, ICICI or Axis spreadsheets, plus HDFC and ICICI PDFs"
         size="lg"
         variant="full"
         footer={
@@ -320,7 +328,7 @@ export function ImportStatementSheet({
               <Upload className="h-6 w-6 text-ink-tertiary" strokeWidth={1.5} />
               <span className="text-[14px] font-medium text-ink">Choose a statement file</span>
               <span className="text-[12.5px] text-ink-tertiary">
-                Excel (.xls/.xlsx) or CSV export from HDFC, ICICI, or Axis, or an HDFC PDF —
+                Excel (.xls/.xlsx) or CSV from HDFC, ICICI or Axis, or a HDFC or ICICI PDF.
                 password-protected PDFs are fine, you&rsquo;ll be asked and it never leaves this
                 browser.
               </span>

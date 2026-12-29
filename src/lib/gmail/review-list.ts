@@ -10,6 +10,7 @@ interface ReviewReceipt {
   status: string;
   category_review?: boolean;
   transaction_id?: string | null;
+  investment_funding_ids?: string[] | null;
   category_review_snapshot?: { category_id?: string | null } | null;
   candidate?: Alert | null;
   reason?: string | null;
@@ -31,6 +32,8 @@ export function actionableGmailReviews<T extends ReviewReceipt>(receipts: T[], t
       return !corrected;
     }
     if (receipt.status !== "review") return false;
+    if (receipt.investment_funding_ids?.length
+      && receipt.investment_funding_ids.every(id => byId.get(id)?.type === "INVESTMENT")) return false;
     const candidate = receipt.candidate;
     if (candidate?.accountId && !/authenticat/i.test(receipt.reason ?? "")) {
       return strongBackfillMatch(candidate, transactions, sources, receipt.message_id)?.status !== "matched";
