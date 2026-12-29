@@ -7,19 +7,23 @@ import { isInvestmentDebit, isMutualFundDebit, type Alert } from "@/lib/gmail/al
 import { useNotifications } from '@/lib/hooks/use-notifications';
 import { useFinance } from "@/lib/hooks/use-finance";
 import { refreshDatabase } from "@/lib/data/store";
-import { formatMoney, formatMoneyPrecise } from "@/lib/domain/money";
+import { formatMoneyPrecise } from "@/lib/domain/money";
 import { InfoButton } from "@/components/ui/info-button";
 import { Button, Card, Section } from "@/components/ui/primitives";
+import { SelectField } from "@/components/ui/fields";
+import { BankIcon } from "@/components/ui/bank-icon";
+import { useAddSheet } from "@/components/add/add-sheet-provider";
+import { maskFigure, useBalancesHidden, useMoneyText } from "@/lib/hooks/use-privacy";
 import { possibleExistingTransactions } from "@/lib/import/identity";
 import { alertTimeLabel } from "@/lib/gmail/alert-time";
 import { FoodReceipts } from "./food-receipts";
 import { GmailBackfill } from './gmail-backfill';
 import { suggestedExistingEntry } from "@/lib/gmail/review-list";
-import { reviewDefaults } from '@/lib/gmail/review-defaults';
+import { defaultReviewCategory, paymentReviewBlocker, reviewDefaults } from '@/lib/gmail/review-defaults';
 import { isMealCategory } from '@/lib/engine/time-rules';
 import type { CategoryReviewState } from '@/lib/gmail/category-review';
 
-interface ReviewMail extends CategoryReviewState { message_id: string; subject: string; reason?: string; candidate?: Alert; category_review?: boolean; suppress_suggested_match?:boolean }
+interface ReviewMail extends CategoryReviewState { message_id: string; subject: string; reason?: string; candidate?: Alert; category_review?: boolean; transaction_id?: string | null; suppress_suggested_match?:boolean }
 type ReviewItem = Omit<ReviewMail, "candidate"> & { candidate?: Alert | InvestmentNotice };
 interface Status {
   configured: boolean;
@@ -49,6 +53,8 @@ export function GmailPanel() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const [categoriesShown, setCategoriesShown] = useState(8);
   const [startDate, setStartDate] = useState(() => new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10));
   async function load() { setStatus(await api()); void refreshNotifications(); }
   useEffect(() => {
@@ -106,20 +112,83 @@ export function GmailPanel() {
         </div></details>
         {disconnecting && <div className="space-y-2 text-sm"><p>Stop automatic imports and revoke Google access? Your saved transactions and duplicate checks stay in the app.</p><Button variant="danger" disabled={busy} onClick={() => void run(async () => { await api("", "DELETE"); setDisconnecting(false); setNotice("Disconnected. Your saved transactions are unchanged."); })}>Disconnect Gmail</Button></div>}
       </>}
-      {status?.connection&&<><GmailBackfill email={status.connection.email}/><FoodReceipts /></>}
-      {!!status?.reviewCount && <p className="text-sm font-medium">{status.reviewCount} alerts need review{status.reviewCount > 50 ? " — showing the first 50" : ""}</p>}
-      {status?.messages.map(mail => <ReviewItemRow key={mail.message_id} mail={mail} email={status.connection?.email} disabled={busy} onSaved={async () => { await load(); await refreshDatabase(); }} />)}
+      {!!status?.reviewCount && <h3 className="text-sm font-medium">Payments to review ({status.reviewCount})</h3>}
+      {status?.messages.map(mail => <ReviewItemRow key={mail.message_id} mail={mail} email={status.connection?.email} disabled={busy} onSaved={async () => { await refreshDatabase(); await load(); }} />)}
       {!!status?.possibleExistingCount&&<details className="rounded-xl border border-line p-3"><summary className="cursor-pointer text-sm font-medium">{status.possibleExistingCount} possible matches to review</summary><p className="mt-2 text-xs text-ink-secondary">Link these emails to the correct saved payment to avoid duplicates. Check more than just the amount and date.</p>{status.possibleExistingMessages?.map(mail=><ReviewItemRow key={mail.message_id} mail={mail} email={status.connection?.email} disabled={busy} onSaved={async()=>{await load();await refreshDatabase();}}/>)}</details>}
-      {!!status?.categoryReviewCount&&<details className="rounded-xl border border-line p-3"><summary className="cursor-pointer text-sm font-medium">{status.categoryReviewCount} category suggestions</summary><p className="mt-2 text-xs text-ink-secondary">These payments are already recorded. Only their categories need review.</p>{status.categoryMessages?.map(mail=><ReviewItemRow key={mail.message_id} mail={mail} email={status.connection?.email} disabled={busy} onSaved={async()=>{await load();await refreshDatabase();}}/>)}</details>}
+      {!!status?.categoryReviewCount && <details className="rounded-xl border border-line p-3" onToggle={event => setCategoriesOpen(event.currentTarget.open)}>
+        <summary className="cursor-pointer text-sm font-medium">Saved payments to categorize ({status.categoryReviewCount})</summary>
+        {categoriesOpen && <div className="mt-2 space-y-3">
+          <p className="text-xs text-ink-secondary">Choose a category to update the payment already in your ledger.</p>
+          {status.categoryMessages?.slice(0, categoriesShown).map(mail => <ReviewItemRow key={mail.message_id} mail={mail}
+            email={status.connection?.email} disabled={busy} onSaved={async () => { await refreshDatabase(); await load(); }} />)}
+          {(status.categoryMessages?.length ?? 0) > categoriesShown && <Button size="sm" variant="quiet" onClick={() => setCategoriesShown(value => value + 8)}>Show more</Button>}
+        </div>}
+      </details>}
+      {status?.connection && <><GmailBackfill email={status.connection.email}/><FoodReceipts /></>}
 
     </Card>
   </Section>;
 }
 
 function ReviewItemRow({ mail, email, disabled, onSaved }: { mail: ReviewItem; email?: string; disabled: boolean; onSaved: () => Promise<void> }) {
+  if (mail.category_review) return <SavedCategoryRow mail={mail} email={email} disabled={disabled} onSaved={onSaved} />;
   if (isInvestmentNotice(mail.candidate)) return <InvestmentReviewRow mail={mail} notice={mail.candidate} email={email} disabled={disabled} onSaved={onSaved} />;
   const candidate = mail.candidate;
   return <ReviewRow key={`${mail.message_id}:${candidate?.accountId ?? ''}:${candidate?.creditKind ?? ''}`} mail={{...mail, candidate}} email={email} disabled={disabled} onSaved={onSaved} />;
+}
+
+function SavedCategoryRow({ mail, email, disabled, onSaved }: { mail: ReviewItem; email?: string; disabled: boolean; onSaved: () => Promise<void> }) {
+  const { db, categories, transactionIndex } = useFinance();
+  const { open } = useAddSheet();
+  const money = useMoneyText();
+  const entry = mail.transaction_id ? transactionIndex.originalById.get(mail.transaction_id) : undefined;
+  const account = entry?.accountId ? transactionIndex.accountsById.get(entry.accountId) : undefined;
+  const confirmed = !!entry && !mail.entryChanged && entry.categoryId !== "adjustment"
+    && (entry.type === "EXPENSE" || (entry.type === "INCOME" && entry.isRefund))
+    && !(mail.candidate && !isInvestmentNotice(mail.candidate) && isInvestmentDebit(mail.candidate));
+  const [chosen, choose] = useState<string>();
+  const categoryId = chosen ?? mail.categorySuggestion?.categoryId ?? entry?.categoryId ?? "";
+  const options = db?.categories.filter(category => category.id !== "adjustment") ?? [];
+  const saveable = confirmed && categoryId !== entry.categoryId && options.some(category => category.id === categoryId);
+  const canLearn = saveable && entry.type === "EXPENSE" && categoryId !== "other" && !isMealCategory(categoryId);
+  const [learn, setLearn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save(action: "log" | "ignore") {
+    setBusy(true);
+    setError("");
+    try {
+      await api("/review", "POST", { action, messageId: mail.message_id, accountId: entry?.accountId ?? "",
+        type: entry?.type, categoryId, isRefund: entry?.isRefund === true, learnCategory: learn && canLearn });
+      await onSaved();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save."); }
+    finally { setBusy(false); }
+  }
+
+  return <div className="space-y-2 border-t border-line pt-3">
+    <div className="flex items-start gap-2">
+      {account && <BankIcon account={account} />}
+      <div className="min-w-0 flex-1">
+        <p className="break-words text-sm font-medium">{entry?.description ?? mail.subject}</p>
+        <p className="text-xs text-ink-secondary">{entry ? [entry.date.slice(0, 10), account?.name].filter(Boolean).join(" · ") : "Saved entry unavailable"}</p>
+      </div>
+      {entry && <p className="shrink-0 text-sm font-medium tabular-nums">{money(entry.amount)}</p>}
+    </div>
+    {confirmed && <SelectField label={mail.categorySuggestion ? "Suggested category" : "Category"} value={categoryId} onChange={event => choose(event.target.value)}>
+      <option value="">Choose category</option>
+      {options.map(category => <option key={category.id} value={category.id}>{category.parentId ? `${categories.nameOf(category.parentId)} / ` : ""}{category.name}</option>)}
+    </SelectField>}
+    {canLearn && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={learn} onChange={event => setLearn(event.target.checked)} />Use this category for this payee again</label>}
+    {entry && !confirmed && <p className="text-xs text-ink-secondary">Open the current ledger entry to make changes.</p>}
+    {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+    <div className="flex flex-wrap gap-2">
+      {confirmed && <Button size="sm" disabled={disabled || busy || !saveable} onClick={() => void save("log")}>Save category</Button>}
+      {entry && <Button size="sm" variant="quiet" disabled={disabled || busy} onClick={() => open({ transaction: entry })}>Edit saved entry</Button>}
+      <Button size="sm" variant="quiet" disabled={disabled || busy} onClick={() => void save("ignore")}>Keep current</Button>
+      <a className="self-center text-xs underline" target="_blank" rel="noreferrer" href={"https://mail.google.com/mail/u/?authuser=" + encodeURIComponent(email ?? "") + "#all/" + mail.message_id}>View email</a>
+    </div>
+  </div>;
 }
 
 function InvestmentReviewRow({ mail, notice, email, disabled, onSaved }: { mail: ReviewItem; notice: InvestmentNotice; email?: string; disabled: boolean; onSaved: () => Promise<void> }) {
@@ -144,77 +213,123 @@ function InvestmentReviewRow({ mail, notice, email, disabled, onSaved }: { mail:
 }
 
 function ReviewRow({ mail, email, disabled, onSaved }: { mail: ReviewMail; email?: string; disabled: boolean; onSaved: () => Promise<void> }) {
-  const { db } = useFinance(); const a = mail.candidate;
+  const { db, categories } = useFinance();
+  const { open } = useAddSheet();
+  const hidden = useBalancesHidden();
+  const a = mail.candidate;
+  const money = (amount: number) => hidden ? maskFigure(formatMoneyPrecise(amount)) : formatMoneyPrecise(amount);
   const defaults = reviewDefaults(a);
   const investmentDebit = !!a && isInvestmentDebit(a);
   const mutualFund = !!a && isMutualFundDebit(a);
-  const holdings = investmentDebit ? db?.investments.filter(i => i.isActive && (!mutualFund || i.kind === "MUTUAL_FUND")) ?? [] : [];
-  const [accountId, setAccountId] = useState(defaults.accountId);
+  const accounts = db?.accounts.filter(account => account.isActive && (!investmentDebit || account.type === "BANK")) ?? [];
+  const holdings = investmentDebit ? db?.investments.filter(holding => holding.isActive && (!mutualFund || holding.kind === "MUTUAL_FUND")) ?? [] : [];
+  const options = db?.categories.filter(category => category.id !== "adjustment") ?? [];
+  const [kind, setKind] = useState(defaults.kind);
+  const [chosenAccount, setAccountId] = useState<string>();
+  const observed = accounts.find(account => account.id === a?.accountId);
+  const incomingTransfer = a?.direction === "credit" && kind === "TRANSFER";
+  const accountId = incomingTransfer ? (chosenAccount === observed?.id ? "" : chosenAccount ?? "") : observed?.id ?? chosenAccount ?? "";
+  const [chosenDestination, setToAccountId] = useState<string>();
+  const toAccountId = incomingTransfer && observed ? observed.id : chosenDestination ?? defaults.toAccountId;
   const [chosenHolding, setHolding] = useState<string>();
   const investmentId = chosenHolding ?? (holdings.length === 1 ? holdings[0]!.id : "");
   const [chosenCategory, setCategoryId] = useState<string>();
-  const categoryId = chosenCategory ?? mail.categorySuggestion?.categoryId ?? a?.classification?.categoryId ?? a?.categoryId ?? "";
-  const suggestedCategory = db?.categories.find(category=>category.id===mail.categorySuggestion?.categoryId);
-  const suggestedParent = db?.categories.find(category=>category.id===suggestedCategory?.parentId);
-  const [kind, setKind] = useState(defaults.kind);
-  const [toAccountId, setToAccountId] = useState(defaults.toAccountId);
+  const categoryId = chosenCategory ?? defaultReviewCategory(options, a?.classification?.categoryId, a?.categoryId);
   const [allowDuplicate, setAllowDuplicate] = useState(false);
-  const [existingTransactionId, setExistingTransactionId] = useState(() => mail.suppress_suggested_match ? "" : (suggestedExistingEntry(a,db?.transactions??[]) ?? ""));
+  const [existingTransactionId, setExistingTransactionId] = useState(() => mail.suppress_suggested_match ? "" : (suggestedExistingEntry(a, db?.transactions ?? []) ?? ""));
   const [remember, setRemember] = useState(false);
-  const [learnCategory, setLearnCategory] = useState(true);
+  const [learnCategory, setLearnCategory] = useState(false);
   const [refundPosted, setRefundPosted] = useState(false);
-  const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
-  const inputClass = "min-w-0 max-w-full rounded-lg border border-line bg-surface p-2 text-sm";
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
   const matchingAccountId = a?.accountId || (a?.direction === "credit" && kind === "TRANSFER" ? toAccountId : accountId);
   const nearby = a && matchingAccountId ? possibleExistingTransactions(db?.transactions ?? [], matchingAccountId, a.amount, a.date, a.direction, a.reference) : [];
   const candidates = investmentDebit ? nearby.filter(t => t.type === "INVESTMENT") : nearby;
+  const accountUnavailable = !!db && !!a?.accountId && !observed;
+  const blocker = accountUnavailable ? "The account matched by this email is unavailable. Check it in Money → Accounts."
+    : paymentReviewBlocker({ accountId, kind, categoryId, toAccountId, investmentId,
+      refundNeedsConfirmation: a?.refundStatus === "initiated" && !refundPosted });
+  const canLearn = kind === "EXPENSE" && !!categoryId && categoryId !== "other" && !isMealCategory(categoryId);
+  const existingMatch = candidates.some(t => t.id === existingTransactionId);
+
   async function submit(action: "log" | "ignore" | "match") {
-    setBusy(true); setError("");
+    setBusy(true);
+    setError("");
     try {
-      if (action === "log" && remember) await api("/mapping", "POST", { messageId: mail.message_id, accountId });
-      await api("/review", "POST", { action, messageId: mail.message_id, accountId: action === "match" ? matchingAccountId : accountId, categoryId, type: kind === "REFUND" ? "INCOME" : kind, isRefund: kind === "REFUND", toAccountId, allowDuplicate, existingTransactionId, investmentId,learnCategory: learnCategory && !isMealCategory(categoryId),refundPosted });
+      if (action === "log" && remember && kind !== "TRANSFER") await api("/mapping", "POST", { messageId: mail.message_id, accountId });
+      await api("/review", "POST", { action, messageId: mail.message_id,
+        accountId: action === "match" ? matchingAccountId : accountId, categoryId,
+        type: kind === "REFUND" ? "INCOME" : kind, isRefund: kind === "REFUND", toAccountId,
+        allowDuplicate, existingTransactionId, investmentId, learnCategory: learnCategory && canLearn, refundPosted });
       await onSaved();
-    } catch (e) { setError(e instanceof Error ? e.message : "Could not save."); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save."); }
     finally { setBusy(false); }
   }
-  return <div className="space-y-3 border-t border-line pt-4">
-    <p className="text-sm font-medium">{a ? `${a.merchant} · ${formatMoney(a.amount)} · ${a.date}` : mail.subject}</p>
-    {a && <p className="text-xs text-ink-tertiary">{a.bank} {a.instrument.replace("_", " ")} ending {a.tail} · {alertTimeLabel({timeSource: a.timeSource ?? "unknown", timeConfidence: a.timeConfidence ?? "unknown", occurredAt: a.occurredAt})}</p>}
-    <p className="text-sm text-ink-secondary">{mail.entryChanged ? 'This ledger entry changed after the original review. Check it in Transactions before changing its category.' : suggestedCategory ? `Suggested: ${suggestedParent?`${suggestedParent.name} / `:''}${suggestedCategory.name}` : mail.reason || "Check these details before adding."}</p>
-    {a?.direction === 'credit' && a.instrument === 'bank' && !mail.category_review && <p className="text-sm text-warning">This incoming payment has not been added yet. Choose its purpose or link a saved entry.</p>}
-    {a?.creditKind === 'repayment' && <p className="text-xs text-ink-secondary">Payment received: {formatMoney(a.amount)}. This can be a partial payment. It reduces the card balance by this amount; it is not new spending or income.</p>}
-    {a?.refundStatus === 'initiated' && !mail.category_review && <>
-      {a.refundInitiatedAt && <p className="text-xs text-ink-tertiary">Refund initiated {a.refundInitiatedAt.replace('T',' ')} IST. Posting time is unknown.</p>}
-      <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={refundPosted} onChange={e=>setRefundPosted(e.target.checked)}/>I confirmed this refund is posted to my card with transaction date {a.date}.</label>
-    </>}
-    {mail.category_review&&!investmentDebit&&<p className="text-xs text-ink-secondary">Already recorded. Saving changes only the category.</p>}
-    {investmentDebit && (mail.category_review || nearby.some(t => t.type !== "INVESTMENT")) && <Link className="block text-sm underline" href="/transactions">Check or correct the existing entry in Transactions</Link>}
-    {investmentDebit && !mail.category_review && !holdings.length && <Link className="block text-sm underline" href="/money#investments">Add a holding in Investments</Link>}
-    {mail.categorySuggestion&&<details className="text-xs text-ink-tertiary"><summary className="cursor-pointer">Why this category?</summary><p className="mt-1">{mail.categorySuggestion.reason}</p></details>}
-    {!mail.category_review&&a?.classification&&<details className="text-xs text-ink-secondary"><summary className="min-h-9 cursor-pointer py-2">Why this suggestion?</summary><p>{a.classification.reason}</p></details>}
-    {mail.entryChanged&&<a className="text-sm underline" href="/transactions">Check ledger</a>}
-    <a className="text-sm underline" target="_blank" rel="noreferrer" href={`https://mail.google.com/mail/u/?authuser=${encodeURIComponent(email ?? "")}#all/${mail.message_id}`}>View original email</a>
-    {a && <>
-      <div className="flex flex-wrap gap-2">
-        {investmentDebit ? <span className="self-center text-sm font-medium">Invested</span> : !mail.category_review&&<select aria-label="Transaction type" className={inputClass} value={kind} onChange={e => setKind(e.target.value)}><option value="">Choose type</option><option value="EXPENSE">Expense</option><option value="INCOME">Income</option><option value="REFUND">Refund</option><option value="TRANSFER">Transfer / card repayment</option></select>}
-        {!mail.category_review&&<select aria-label="Account" className={inputClass} disabled={investmentDebit && !!a.accountId} value={accountId} onChange={e => setAccountId(e.target.value)}><option value="">{kind === "TRANSFER" ? "From account" : "Choose account"}</option>{db?.accounts.filter(a => a.isActive && (!investmentDebit || a.type === "BANK")).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>}
-        {investmentDebit && !mail.category_review && <select aria-label="Investment holding" className={inputClass} value={investmentId} onChange={e => setHolding(e.target.value)}><option value="">Choose holding</option>{holdings.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}</select>}
-        {kind === "TRANSFER" ? <select aria-label="Destination account" className={inputClass} value={toAccountId} onChange={e => setToAccountId(e.target.value)}><option value="">To account</option>{db?.accounts.filter(a => a.isActive && a.id !== accountId).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select> : (kind === "EXPENSE" || kind === "REFUND") && <select aria-label="Category" className={inputClass} value={categoryId} onChange={e => setCategoryId(e.target.value)}><option value="">Choose category</option>{db?.categories.map(c => <option key={c.id} value={c.id}>{c.parentId ? `${db.categories.find(p => p.id === c.parentId)?.name} / ` : ""}{c.name}</option>)}</select>}
+
+  return <div className="space-y-3 rounded-xl border border-line p-3">
+    <div className="flex items-start gap-2">
+      {a && <BankIcon account={observed ?? { name: a.bank, type: a.instrument === "credit_card" ? "CREDIT_CARD" : "BANK" }} />}
+      <div className="min-w-0 flex-1">
+        <p className="break-words text-sm font-medium">{a?.merchant || mail.subject}</p>
+        {a && <p className="text-xs text-ink-secondary">{[a.date, a.bank, a.tail ? "••" + a.tail : ""].filter(Boolean).join(" · ")}</p>}
       </div>
-      {kind === "EXPENSE"&&!isMealCategory(categoryId)&&<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={learnCategory} onChange={e=>setLearnCategory(e.target.checked)}/>Learn my chosen category for this payee</label>}
-      {!mail.category_review&&kind !== "TRANSFER" && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />Remember this card/account match for future alerts</label>}
-      {!mail.category_review&&<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={allowDuplicate} onChange={e => setAllowDuplicate(e.target.checked)} />This is a separate payment, even if its amount and date match.</label>}
-      {!mail.category_review&&!!candidates.length && <div className="flex flex-wrap gap-2">
-        <p className="w-full text-xs text-ink-secondary">{candidates.length === 1 ? 'A saved payment may match.' : 'Several saved payments may match.'} Check the original email before linking.</p>
-        <select aria-label="Existing ledger entry" className={inputClass} value={existingTransactionId} onChange={e => setExistingTransactionId(e.target.value)}>
-          <option value="">Choose an existing entry to link</option>
-          {candidates.map(t => <option key={t.id} value={t.id}>{t.description} · {t.date.slice(0, 10)} · {formatMoney(t.amount)}</option>)}
-        </select>
-        <Button size="sm" disabled={disabled || busy || !existingTransactionId} onClick={() => void submit("match")}>Confirm link to existing entry</Button>
-        <p className="text-xs text-ink-tertiary">Linking keeps the saved payment and adds no expense.</p>
+      {a && <p className="shrink-0 text-sm font-medium tabular-nums">{money(a.amount)}</p>}
+    </div>
+    {a && <p className="text-xs text-ink-tertiary">{alertTimeLabel({ timeSource: a.timeSource ?? "unknown", timeConfidence: a.timeConfidence ?? "unknown", occurredAt: a.occurredAt })}</p>}
+    <p className="text-sm text-ink-secondary">{mail.reason || "Check these details before adding."}</p>
+    {a?.refundStatus === "initiated" && <label className="flex items-center gap-2 text-xs">
+      <input type="checkbox" checked={refundPosted} onChange={e => setRefundPosted(e.target.checked)} />
+      I verified this refund posted on {a.date}.
+    </label>}
+    {investmentDebit && nearby.some(t => t.type !== "INVESTMENT") && <Link className="block text-sm underline" href="/transactions">Correct the existing payment to Invested</Link>}
+    {investmentDebit && !holdings.length && <Link className="block text-sm underline" href="/money#investments">Add a holding in Investments</Link>}
+    <a className="text-sm underline" target="_blank" rel="noreferrer" href={"https://mail.google.com/mail/u/?authuser=" + encodeURIComponent(email ?? "") + "#all/" + mail.message_id}>View original email</a>
+    {a && <>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {investmentDebit ? <span className="self-center text-sm font-medium">Invested</span> : <SelectField label="Transaction type" value={kind} onChange={e => setKind(e.target.value)}>
+          <option value="">Choose type</option>
+          {a.direction === "debit" ? <option value="EXPENSE">Expense</option> : <><option value="INCOME">Income</option><option value="REFUND">Refund</option></>}
+          <option value="TRANSFER">Transfer / card repayment</option>
+        </SelectField>}
+        <SelectField label={kind === "TRANSFER" ? "From account" : "Account"} disabled={accountUnavailable || (!!observed && !incomingTransfer)} value={accountId} onChange={e => setAccountId(e.target.value)}>
+          <option value="">Choose account</option>{accounts.filter(item => !incomingTransfer || item.id !== observed?.id).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </SelectField>
+        {investmentDebit && <SelectField label="Investment holding" value={investmentId} onChange={e => setHolding(e.target.value)}>
+          <option value="">Choose holding</option>{holdings.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </SelectField>}
+        {kind === "TRANSFER" && <SelectField label="Destination account" disabled={incomingTransfer && !!observed} value={toAccountId} onChange={e => setToAccountId(e.target.value)}>
+          <option value="">Choose destination</option>{accounts.filter(item => item.id !== accountId).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </SelectField>}
+        {(kind === "EXPENSE" || kind === "REFUND") && <SelectField label="Category" value={categoryId} onChange={e => setCategoryId(e.target.value)}>
+          <option value="">Choose category</option>{options.map(item => <option key={item.id} value={item.id}>{item.parentId ? categories.nameOf(item.parentId) + " / " : ""}{item.name}</option>)}
+        </SelectField>}
+      </div>
+      {!!candidates.length && <div className="space-y-2 rounded-lg bg-surface-sunken p-2.5">
+        <SelectField label="Possible match in the ledger" value={existingTransactionId} onChange={e => setExistingTransactionId(e.target.value)}>
+          <option value="">Choose a saved payment</option>
+          {candidates.map(t => <option key={t.id} value={t.id}>{t.description} · {t.date.slice(0, 10)} · {money(t.amount)}</option>)}
+        </SelectField>
+        <Button size="sm" disabled={disabled || busy || !existingMatch} onClick={() => void submit("match")}>Link saved payment</Button>
+        <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={allowDuplicate} onChange={e => setAllowDuplicate(e.target.checked)} />I verified this is a separate payment</label>
       </div>}
+      <details className="text-xs text-ink-secondary">
+        <summary className="cursor-pointer py-2">Import options</summary>
+        <div className="space-y-2">
+          {canLearn && <label className="flex items-center gap-2"><input type="checkbox" checked={learnCategory} onChange={e => setLearnCategory(e.target.checked)} />Use this category for this payee again</label>}
+          {kind !== "TRANSFER" && <label className="flex items-center gap-2"><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />Remember this bank account or card</label>}
+          {!candidates.length && <label className="flex items-center gap-2"><input type="checkbox" checked={allowDuplicate} onChange={e => setAllowDuplicate(e.target.checked)} />I verified this is a separate payment</label>}
+          {a.classification && <p>{a.classification.reason}</p>}
+        </div>
+      </details>
     </>}
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-    <div className="flex flex-wrap gap-2">{a && !(mail.category_review && investmentDebit) && <Button size="sm" disabled={disabled || busy || mail.entryChanged || !accountId || !kind || (investmentDebit && !investmentId) || (['EXPENSE','REFUND'].includes(kind)&&!categoryId) || (kind === 'TRANSFER' && (!toAccountId || accountId === toAccountId)) || (!mail.category_review && a.refundStatus === 'initiated' && !refundPosted)} onClick={() => void submit("log")}>{mail.category_review?(mail.categorySuggestion?.categoryId===categoryId?'Apply suggested category':'Save category'):investmentDebit?'Save investment':'Add to ledger'}</Button>}<Button size="sm" variant="quiet" disabled={disabled || busy} onClick={() => void submit("ignore")}>{mail.category_review?'Keep current entry':'Dismiss email'}</Button></div>
+    {a && blocker && <p className="text-xs text-ink-secondary">{blocker}</p>}
+    {accountUnavailable && <Link className="text-sm underline" href="/money#accounts">Open accounts</Link>}
+    <div className="flex flex-wrap gap-2">
+      {a ? <Button size="sm" disabled={disabled || busy || !!blocker || (!!candidates.length && !allowDuplicate)} onClick={() => void submit("log")}>{investmentDebit ? "Save investment" : "Add to ledger"}</Button>
+        : <Button size="sm" disabled={disabled || busy} onClick={() => open()}>Enter manually</Button>}
+      <Button size="sm" variant="quiet" disabled={disabled || busy} onClick={() => void submit("ignore")}>Dismiss email</Button>
+    </div>
   </div>;
 }

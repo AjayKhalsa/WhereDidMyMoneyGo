@@ -1,12 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {currentCategoryReviews} from '@/lib/gmail/category-review';
+import {defaultReviewCategory, paymentReviewBlocker} from '@/lib/gmail/review-defaults';
 import {buildCategorySeed} from '@/lib/domain/categories';
 import {makeRule} from '../helpers/factories';
 const categories=buildCategorySeed();
 const row={id:'saved',user_id:'user',type:'EXPENSE',amount:41594,date:'2026-10-30T00:00:00',merchant:'ZOMATO LTD',description:'ZOMATO LTD',account_id:'bank',category_id:'other',notes:'Preserve source evidence',is_refund:false,enrichment:{version:1,ruleIds:[]}};
 const candidate={bank:'HDFC',instrument:'bank',tail:'7900',merchant:'ZOMATO LTD',amount:41594,date:'2026-10-30',accountId:'bank',direction:'debit',categoryId:'other',timeSource:'gmail',timeConfidence:'fallback',occurredAt:'2026-10-30T20:32:34',classification:{categoryId:'other',needsReview:true,reason:'Old conflict'}};
 const receipt={message_id:'message',status:'logged',category_review:true,transaction_id:'saved',category_review_snapshot:structuredClone(row),candidate};
+
+test("a missing or retired category can use Other on a new expense", () => {
+ const available = [{ id: "other" }, { id: "adjustment" }, { id: "dining" }];
+ const categoryId = defaultReviewCategory(available, "retired-tag", "adjustment");
+ assert.equal(categoryId, "other");
+ assert.equal(defaultReviewCategory(available, undefined, "dining"), "dining");
+ const payment = { accountId: "bank", categoryId, kind: "EXPENSE", toAccountId: "", investmentId: "", refundNeedsConfirmation: false };
+ assert.equal(paymentReviewBlocker(payment), "");
+ assert.equal(paymentReviewBlocker({ ...payment, accountId: "" }), "Choose the account charged or credited.");
+});
 
 test('old unchanged Other entries receive current suggestions without altering receipt or financial identity',()=>{
  const before=structuredClone({row,receipt});
@@ -25,6 +36,13 @@ test('snapshot comparison ignores key order but catches every edited or missing 
   assert.equal(review!.categorySuggestion,undefined);assert.equal(review!.entryChanged,true);
  }
  for(const snapshot of [null,{}])assert.equal(currentCategoryReviews([{...receipt,category_review_snapshot:snapshot}],[row],[],categories)[0]!.entryChanged,true);
+});
+
+test('nullable columns added since the review do not lock the saved expense', () => {
+ const [review] = currentCategoryReviews([receipt], [{ ...row, timing: null, goal_id: null }], [], categories);
+ assert.equal(review?.entryChanged, undefined);
+ assert.equal(review?.categorySuggestion?.categoryId, "dining.dinner");
+ assert.equal(currentCategoryReviews([receipt], [{ ...row, goal_id: "a real goal" }], [], categories)[0]?.entryChanged, true);
 });
 
 test('specific categories and non-spending rows never receive automatic cleanup suggestions',()=>{

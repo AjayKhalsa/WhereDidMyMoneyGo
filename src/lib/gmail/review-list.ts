@@ -22,6 +22,7 @@ export function actionableGmailReviews<T extends ReviewReceipt>(receipts: T[], t
   return receipts.filter(receipt => {
     if (receipt.status === "logged" && receipt.category_review) {
       const entry = receipt.transaction_id ? byId.get(receipt.transaction_id) : undefined;
+      if (entry && entry.type !== "EXPENSE" && !(entry.type === "INCOME" && entry.isRefund)) return false;
       const snapshot = receipt.category_review_snapshot;
       // A changed, specific category is evidence that the ledger correction
       // has already resolved this old prompt. Notes-only edits are not.
