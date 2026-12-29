@@ -60,8 +60,14 @@ export async function POST(request: NextRequest) {
       p_category: typeof body.categoryId === "string" && body.categoryId || null,
       p_refund: body.isRefund === true, p_allow_duplicate: body.allowDuplicate === true,p_rule:ruleChange,
     });
-    if (result.error) throw new GmailError("The entry or rule may have changed. Reload and review it, or keep the current ledger entry.",409);
-    if (result.data === "review") throw new GmailError("Possible duplicate: check the ledger first. Confirm it is a separate transaction to add it.", 409);
+    if (result.error) throw new GmailError(receipt?.category_review
+      ? "The saved entry or rule changed. Reload or edit the current ledger entry."
+      : "Could not add the payment. Check the account, transaction type and category.", 409);
+    if (result.data === "review") {
+      const updated = await db.from("gmail_messages").select("reason").eq("user_id", user.id).eq("message_id", body.messageId).maybeSingle();
+      throw new GmailError(updated.data?.reason !== receipt?.reason && updated.data?.reason
+        ? updated.data.reason : "Check for a saved payment before adding a separate entry.", 409);
+    }
     return json({ status: result.data });
   } catch (e) { return failure(e); }
 }

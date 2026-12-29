@@ -21,8 +21,11 @@ function sameImage(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b)
     && a.length === b.length && a.every((value, i) => sameImage(value, b[i]));
   const left = a as Record<string, unknown>, right = b as Record<string, unknown>;
-  const keys = Object.keys(left);
-  return keys.length === Object.keys(right).length
+  // PostgreSQL adds null keys when a nullable column is added after a
+  // receipt was recorded. An absent key and an explicit null have the same
+  // meaning for this comparison, as in jsonb_strip_nulls on save.
+  const keys = Object.keys(left).filter(key => left[key] !== null);
+  return keys.length === Object.keys(right).filter(key => right[key] !== null).length
     && keys.every(key => Object.hasOwn(right, key) && sameImage(left[key], right[key]));
 }
 

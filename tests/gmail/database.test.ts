@@ -151,6 +151,19 @@ test('uncertain category debits affect cash once and category approval is atomic
  assert.equal((await db.query<{category_review:boolean}>("select category_review from gmail_messages where message_id='category-review'")).rows[0]!.category_review,false);
 });
 
+test('a category review with legacy nullable columns missing updates one saved expense', async () => {
+ await message('category-legacy', 90371, 'bank');
+ await db.query("update gmail_messages set candidate=candidate||$1 where message_id='category-legacy'", [
+  { categoryId: 'other', reference: '661234567891', classification: { needsReview: true, reason: 'Unknown', contexts: [] } },
+ ]);
+ await db.query("select gmail_commit_classified($1,'category-legacy')", [user]);
+ await db.query("update gmail_messages set category_review_snapshot=category_review_snapshot-'timing'-'goal_id' where user_id=$1 and message_id='category-legacy'", [user]);
+ const before = (await db.query("select count(*)::int as count from transactions where user_id=$1 and amount=90371", [user])).rows;
+ assert.equal((await db.query<{ r: string }>("select gmail_review_save($1,'category-legacy','EXPENSE','',null,'dining',false) r", [user])).rows[0]?.r, 'categorized');
+ assert.deepEqual((await db.query("select count(*)::int as count from transactions where user_id=$1 and amount=90371", [user])).rows, before);
+ assert.equal((await db.query<{ category_id: string }>("select category_id from transactions where user_id=$1 and amount=90371", [user])).rows[0]?.category_id, 'dining');
+});
+
 test('category review cannot overwrite later manual changes or modify a matched existing entry',async()=>{
  await message('category-stale',90421,'bank');
  await db.query("update gmail_messages set candidate=candidate||$1 where message_id='category-stale'",[{categoryId:'other',reference:'661234567890',classification:{categoryId:'dining',needsReview:true,reason:'Unknown',contexts:[]}}]);
