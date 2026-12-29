@@ -2,7 +2,6 @@
 
 import { WealthOverview } from "@/components/money/wealth-overview";
 import {LinkedMoneyPanel} from "@/components/money/linked-money-panel";
-import { cycleInvestmentTotal } from "@/lib/domain/investment-targets";
 import { DataLoadError } from "@/components/layout/data-load-error";
 import { PaymentCalendar } from "@/components/money/payment-calendar";
 
@@ -67,7 +66,7 @@ export default function MoneyPage() {
   if (status === "error") return <DataLoadError error={error} />;
 
   const income = expectedMonthlyIncome(db?.incomeSources ?? []);
-  const planned = cycleInvestmentTotal(db?.investments ?? [], month);
+  const { target: investmentTarget, contributed } = safeToSpend.investmentPlan;
   const bills = monthlyRecurringTotal(db?.recurring ?? []);
   const earmarked = goalAllocations(db?.goals ?? [], db?.transactions ?? [], month, cycleStartDay);
   const goalCount = (db?.goals ?? []).length;
@@ -128,8 +127,8 @@ export default function MoneyPage() {
           title="Investments"
           anchor="investments"
           summary={
-            planned > 0 ? (
-              <SummaryFigure value={planned} suffix="this cycle" />
+            contributed > 0 || investmentTarget > 0 ? (
+              <SummaryFigure value={contributed} suffix="invested" />
             ) : (
               <SummaryHint>No plan set</SummaryHint>
             )

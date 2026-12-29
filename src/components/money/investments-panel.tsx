@@ -7,7 +7,7 @@ import { useAddSheet } from "@/components/add/add-sheet-provider";
 import { monthTransactions } from "@/lib/engine/analytics";
 import { Plus } from "lucide-react";
 import { daysBetween, monthKey, toDateInputValue } from "@/lib/domain/dates";
-import { cycleInvestmentTotal, hasCycleTarget, investmentTarget } from "@/lib/domain/investment-targets";
+import { hasCycleTarget, investmentTarget } from "@/lib/domain/investment-targets";
 import { transactionOccurredBy } from "@/lib/domain/transaction-time";
 import { useMoneyText } from "@/lib/hooks/use-privacy";
 import { parseAmountInput } from "@/lib/domain/money";
@@ -53,16 +53,18 @@ const KINDS: { value: InvestmentKind; label: string }[] = [
 
 export function InvestmentsPanel() {
   const money = useMoneyText();
-  const { db, month, cycleStartDay, totals, now } = useFinance();
+  const { db, month, cycleStartDay, totals, now, safeToSpend } = useFinance();
+  const { target, contributed, remaining } = safeToSpend.investmentPlan;
   const { open: editTransaction } = useAddSheet();
   const [editing, setEditing] = useState<Investment | null>(null);
   const [creating, setCreating] = useState(false);
   const [contributing, setContributing] = useState<Investment | null>(null);
   const [targetId, setTargetId] = useState<string | null>(null);
 
+  const posted = (db?.transactions ?? []).filter(t => transactionOccurredBy(t, now));
   const breakdown = investmentContributions(
     db?.investments ?? [],
-    (db?.transactions ?? []).filter(t => transactionOccurredBy(t, now)),
+    posted,
     month,
     cycleStartDay,
   );
@@ -80,18 +82,25 @@ export function InvestmentsPanel() {
     .filter((v) => v.investment.isActive)
     .reduce((acc, v) => acc + v.contributed, 0);
 
-  const unlinked = monthTransactions(db?.transactions ?? [], month, cycleStartDay).filter(t=>t.type==="INVESTMENT"&&!t.investmentId);
-  const rate = totals.income > 0 ? totals.investmentContributions / totals.income * 100 : 0;
+  const holdingIds = new Set((db?.investments ?? []).map(investment => investment.id));
+  const unlinked = monthTransactions(posted, month, cycleStartDay)
+    .filter(t => t.type === "INVESTMENT" && t.amount > 0 && t.categoryId !== "adjustment" && (!t.investmentId || !holdingIds.has(t.investmentId)));
+  const unlinkedAmount = unlinked.reduce((sum, entry) => sum + entry.amount, 0);
 
   return (
     <>
-      <GrowwAllocations />
-      <MutualFundFunding />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ink-secondary">{money(cycleInvestmentTotal(db?.investments ?? [], month))} targeted this cycle.</p>
-        {breakdown.length > 0 && <Button size="sm" onClick={() => setTargetId(breakdown.find(b => b.investment.kind === "MUTUAL_FUND")?.investment.id ?? breakdown[0]!.investment.id)}>Adjust this month</Button>}
+      <div className="space-y-2 rounded-xl bg-surface-sunken p-3.5">
+        <div className="flex items-baseline justify-between gap-3">
+          <h3 className="text-sm font-medium">Invested this cycle</h3>
+          <Amount value={contributed} size="md" />
+        </div>
+        <p className="text-xs text-ink-secondary">
+          {target > 0 ? `${money(target)} target · ${remaining > 0 ? `${money(remaining)} reserved` : "Target met"}` : "No cycle target set"}
+        </p>
+        {target > 0 && <ProgressTrack value={Math.min(100, contributed / target * 100)} tone={remaining === 0 ? "positive" : "accent"} height="h-1" />}
+        {totals.investmentWithdrawals > 0 && <p className="text-xs text-ink-secondary">{money(totals.investmentWithdrawals)} principal returned · {money(totals.invested)} net flow</p>}
+        {breakdown.length > 0 && <Button size="sm" variant="quiet" onClick={() => setTargetId(breakdown.find(b => b.investment.kind === "MUTUAL_FUND")?.investment.id ?? breakdown[0]!.investment.id)}>Edit cycle targets</Button>}
       </div>
-      {unlinked.length>0&&<div className="rounded-xl border border-warning/30 p-3 space-y-2"><p className="text-sm font-medium">Choose an investment for recorded payments</p><p className="text-xs text-ink-secondary">Already recorded. Choose Gold, Mutual Funds or another investment; don’t add the payment again.</p>{unlinked.map(t=><button type="button" key={t.id} onClick={()=>editTransaction({transaction:t})} className="min-h-11 w-full text-left text-sm text-accent">{t.description} · {money(t.amount)} ↗</button>)}</div>}
       <div className="-mx-3">
         {breakdown.map(({ investment, planned, contributed: recorded }) => {
           const valuation = valuations.find(
@@ -105,7 +114,7 @@ export function InvestmentsPanel() {
               label={investment.name}
               wrapSublabel
               sublabel={
-                `${money(recorded)} recorded · ${money(planned)} target · ${money(Math.max(0,planned-recorded))} reserved. ` + (hasCycleTarget(investment, month) ? `This cycle only; usual ${money(investment.monthlyContribution)}. ` : '') + (valued
+                `${money(recorded)} invested · ${money(planned)} target. ` + (hasCycleTarget(investment, month) ? `Usual target ${money(investment.monthlyContribution)}. ` : '') + (valued
                   ? `Value dated ${valuation!.valuedAt!.toLocaleDateString("en-IN", {timeZone:"Asia/Kolkata"})}`
                   : "Value not set")
               }
@@ -120,6 +129,13 @@ export function InvestmentsPanel() {
           );
         })}
       </div>
+      {unlinked.length > 0 && <details className="rounded-xl border border-line p-3">
+        <summary className="cursor-pointer text-sm font-medium">{money(unlinkedAmount)} invested without a holding</summary>
+        <p className="mt-2 text-xs text-ink-secondary">These payments count toward your cycle total. Choose a holding to update the breakdown.</p>
+        {unlinked.map(t => <button type="button" key={t.id} onClick={() => editTransaction({ transaction: t })} className="min-h-11 w-full text-left text-sm text-accent">{t.description} · {money(t.amount)} ↗</button>)}
+      </details>}
+      <GrowwAllocations />
+      <MutualFundFunding />
 
       {portfolio > 0 && (
         <div className="rounded-xl bg-surface-sunken p-3.5">
@@ -133,39 +149,6 @@ export function InvestmentsPanel() {
             {money(totalContributed)} contributed
             . Returns need complete contribution history; older holdings may predate this ledger.
           </p>
-        </div>
-      )}
-
-      {(totals.investmentContributions > 0 || totals.investmentWithdrawals > 0) && (
-        <div className="rounded-xl bg-surface-sunken p-3.5">
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="text-[13px] text-ink-secondary">
-              Invested this month
-            </span>
-            <Amount value={totals.investmentContributions} size="md" />
-          </div>
-          {totals.investmentWithdrawals > 0 && (
-            <p className="mt-1.5 text-[12.5px] text-ink-secondary">
-              {money(totals.investmentWithdrawals)} principal returned · {money(totals.invested)} net flow
-            </p>
-          )}
-          {totals.income > 0 && (
-            <>
-              <div className="mt-2.5">
-                <ProgressTrack
-                  value={Math.min(100, (rate / 40) * 100)}
-                  tone={rate >= 20 ? "positive" : "accent"}
-                  height="h-1"
-                />
-              </div>
-              <p className="mt-1.5 text-[12.5px] text-ink-tertiary">
-                {rate.toFixed(1)}% of income
-                {rate >= 20
-                  ? " — comfortably above the 20% most people aim for."
-                  : " — 20% is a common target."}
-              </p>
-            </>
-          )}
         </div>
       )}
 

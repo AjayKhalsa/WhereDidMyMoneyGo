@@ -1,10 +1,10 @@
 # Investment targets for one cycle
 
-Money → Investments → Adjust this month changes an investment's planned target for the selected salary cycle. The slider and exact amount field edit the same value. Zero pauses that cycle's plan; Use usual plan removes its override.
+Money → Investments → Edit cycle targets changes an investment's planned target for the selected salary cycle. The slider and exact amount field edit the same value. Zero pauses the selected holding's target. Use usual plan removes its override.
 
 `Investment.monthlyContribution` remains the usual plan. `cycleTargets` maps exact cycle start dates (such as `2026-11-24`) to paise. An absent key uses the usual plan; overrides never carry forward. The field travels with the investment through IndexedDB, Supabase, and JSON exports. Investment ownership policies cover it in Supabase.
 
-The shared `investmentTarget` resolver drives investment rows, Money's summary, and safe-to-spend reserves. Each investment reserves `max(0, target − posted contributions for that investment)`. Changing a target does not create a transaction, alter recorded contributions, change portfolio value, or debit a bank account.
+Safe to Spend uses the combined targets for active investments, less all posted investment contributions in the current salary cycle. A contribution counts even when it has no holding assigned. The reserve is zero when recorded contributions meet the combined target. Holding rows still show what went to each investment. The target editor previews the combined reserve after a change.
 
 Budgets retains the saved overall investment allocation as its usual planning figure. With a cycle override, its summary shows the total of the individual cycle targets and labels the usual allocation separately. Editing spending allowances cannot persist a cycle target as a future budget. This keeps a temporary reduction explicit.
 
