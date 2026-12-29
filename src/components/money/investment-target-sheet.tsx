@@ -5,7 +5,7 @@ import { useFinance } from "@/lib/hooks/use-finance";
 import { useMoneyText } from "@/lib/hooks/use-privacy";
 import { startOfMonth, endOfMonth, formatDayMonth } from "@/lib/domain/dates";
 import { parseAmountInput } from "@/lib/domain/money";
-import { hasCycleTarget, investmentTarget } from "@/lib/domain/investment-targets";
+import { hasCycleTarget, investmentCycleProgress, investmentTarget, withCycleTarget } from "@/lib/domain/investment-targets";
 import type { Investment } from "@/lib/domain/types";
 import { investmentContributions } from "@/lib/engine/analytics";
 import { saveInvestmentCycleTarget } from "@/lib/data/actions";
@@ -32,7 +32,7 @@ export function InvestmentTargetSheet({ investmentId, onClose }: { investmentId:
 }
 
 function TargetForm({ investment, busy, setBusy, onClose }: { investment: Investment; busy: boolean; setBusy: (value: boolean) => void; onClose: () => void }) {
-  const { db, month, cycleStartDay, now } = useFinance();
+  const { db, month, cycleStartDay, now, safeToSpend } = useFinance();
   const money = useMoneyText();
   const toast = useToast();
   const [amount, setAmount] = useState(String(investmentTarget(investment, month) / 100));
@@ -42,7 +42,9 @@ function TargetForm({ investment, busy, setBusy, onClose }: { investment: Invest
   const valid = value !== null && value >= 0 && Number.isSafeInteger(value);
   const target = useUsual ? investment.monthlyContribution : value ?? 0;
   const contributed = investmentContributions([investment], (db?.transactions ?? []).filter(t => transactionOccurredBy(t, now)), month, cycleStartDay)[0]?.contributed ?? 0;
-  const reserved = Math.max(0, target - contributed);
+  const updated = withCycleTarget(investment, month, useUsual ? null : valid ? value : investmentTarget(investment, month));
+  const previewInvestments = (db?.investments ?? []).map(item => item.id === investment.id ? updated : item);
+  const preview = investmentCycleProgress(previewInvestments, month, safeToSpend.investmentPlan.contributed);
   const savedOverride = hasCycleTarget(investment, month);
   const changed = useUsual ? savedOverride : !savedOverride || value !== investmentTarget(investment, month);
   const max = Math.max(10000000, investment.monthlyContribution * 2, valid ? value : 0);
@@ -65,8 +67,9 @@ function TargetForm({ investment, busy, setBusy, onClose }: { investment: Invest
       <TextAction disabled={busy} onClick={() => { setAmount(String(investment.monthlyContribution / 100)); setUseUsual(true); setError(""); }}>Use usual plan</TextAction>
     </div>
     <dl className="space-y-2 rounded-xl bg-surface-sunken p-4 text-sm" aria-live="polite">
-      <div className="flex justify-between gap-3"><dt>Recorded this cycle</dt><dd>{money(contributed)}</dd></div>
-      <div className="flex justify-between gap-3"><dt>Still reserved after saving</dt><dd className="font-semibold">{money(reserved)}</dd></div>
+      <div className="flex justify-between gap-3"><dt>Invested in {investment.name}</dt><dd>{money(contributed)}</dd></div>
+      <div className="flex justify-between gap-3"><dt>Combined cycle target</dt><dd>{money(preview.target)}</dd></div>
+      <div className="flex justify-between gap-3"><dt>Total reserve after saving</dt><dd className="font-semibold">{money(preview.remaining)}</dd></div>
     </dl>
     {valid && target < contributed && <p className="text-xs text-ink-secondary">{money(contributed)} is already recorded. A lower target does not reverse those payments.</p>}
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}

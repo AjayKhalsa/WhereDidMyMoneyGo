@@ -1,5 +1,5 @@
 import {projectMoneyLinks} from "./money-links";
-import { investmentTarget } from "@/lib/domain/investment-targets";
+import { investmentCycleProgress } from "@/lib/domain/investment-targets";
 import type {MoneyLink} from "@/lib/domain/types";
 import {salaryTimingAdjustments} from './salary-cycle';
 import {resolveRecurringPayments} from './recurring-payments';
@@ -110,6 +110,7 @@ export interface SafeToSpendResult {
   incomeBasis: Paise;
   spentSoFar: Paise;
   investedSoFar: Paise;
+  investmentPlan: ReturnType<typeof investmentCycleProgress>;
   committed: Paise;
 
   /** Where the month lands if spending continues at the current pace. */
@@ -182,25 +183,15 @@ export function upcomingRecurring(
     .map(({rule,dueDate})=>({rule,dueDate,amount:rule.amount}));
 }
 
-/** Planned investment contributions not yet made this month. */
+/** The pooled investment target for this cycle, less gross recorded contributions. */
 export function remainingPlannedInvestments(
   investments: Investment[],
   transactions: Transaction[],
   month: MonthKey,
   cycleStartDay: CycleCalendar = 1,
 ): Paise {
-  const monthly = monthTransactions(transactions, month, cycleStartDay).filter(
-    (t) => t.type === "INVESTMENT",
-  );
-  let remaining = 0;
-  for (const investment of investments) {
-    if (!investment.isActive) continue;
-    const contributed = total(
-      monthly.filter((t) => t.investmentId === investment.id),
-    );
-    remaining += Math.max(0, investmentTarget(investment, month) - contributed);
-  }
-  return remaining;
+  const { investmentContributions } = monthTotals(transactions, month, cycleStartDay);
+  return investmentCycleProgress(investments, month, investmentContributions).remaining;
 }
 
 /**
@@ -289,12 +280,7 @@ export function calculateSafeToSpend(
   // --- Other commitments --------------------------------------------------
   const upcoming = upcomingRecurring(input.recurring, transactions, month, now, cycleStartDay);
   const upcomingTotal = upcoming.reduce((acc, u) => acc + u.amount, 0);
-  const plannedInvestmentsLeft = remainingPlannedInvestments(
-    input.investments,
-    transactions,
-    month,
-    cycleStartDay,
-  );
+  const investmentPlan = investmentCycleProgress(input.investments, month, totals.investmentContributions);
   const goalMoney = goalAllocations(input.goals, transactions, month, cycleStartDay);
 
   // --- The calculation ----------------------------------------------------
@@ -305,7 +291,7 @@ export function calculateSafeToSpend(
     bankBalance -
     cardOutstanding -
     upcomingTotal -
-    plannedInvestmentsLeft -
+    investmentPlan.remaining -
     goalMoney -
     heldNow;
 
@@ -365,13 +351,13 @@ export function calculateSafeToSpend(
     });
   }
 
-  if (plannedInvestmentsLeft > 0) {
+  if (investmentPlan.remaining > 0) {
     breakdown.push({
       id: "planned-investments",
-      label: "Investments still due",
-      amount: plannedInvestmentsLeft,
+      label: "Investment target remaining",
+      amount: investmentPlan.remaining,
       direction: "subtract",
-      hint: "Held back so your monthly contributions stay on track",
+      hint: "Set aside to reach your combined target this cycle",
     });
   }
 
@@ -439,6 +425,7 @@ export function calculateSafeToSpend(
     incomeBasis,
     spentSoFar: totals.spent,
     investedSoFar: totals.invested,
+    investmentPlan,
     committed: cardOutstanding,
     projectedMonthEndSpend: totals.spent + projectedRemainingSpend,
     projectedSurplus,

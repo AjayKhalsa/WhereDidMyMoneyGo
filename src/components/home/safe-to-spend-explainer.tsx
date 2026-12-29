@@ -39,6 +39,7 @@ export function SafeToSpendExplainer() {
     positionDifference,
     cardDebtCleared,
     dailyAllowance,
+    investmentPlan,
     remainingDays,
     projectedMonthEndSpend,
     projectedSurplus,
@@ -47,6 +48,14 @@ export function SafeToSpendExplainer() {
   return (
     <div className="space-y-6 py-1">
       <BreakdownList lines={breakdown} />
+      {investmentPlan.target > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-line px-3 py-2.5 text-sm">
+          <span className={investmentPlan.remaining === 0 ? "font-medium text-positive" : "font-medium text-ink"}>
+            {investmentPlan.remaining === 0 ? "Investment target met" : "Investment progress"}
+          </span>
+          <span className="text-ink-secondary">{money(investmentPlan.contributed)} invested · {money(investmentPlan.target)} target</span>
+        </div>
+      )}
 
       <div className="rounded-xl bg-surface-sunken p-4">
         <div className="flex items-baseline justify-between gap-4">

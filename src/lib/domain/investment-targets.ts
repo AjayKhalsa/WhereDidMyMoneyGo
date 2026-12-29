@@ -33,3 +33,8 @@ export function withCycleTarget(investment: Investment, cycle: string, amount: P
 export function cycleInvestmentTotal(investments: Investment[], cycle: string): Paise {
   return investments.filter(i => i.isActive).reduce((sum, i) => sum + investmentTarget(i, cycle), 0);
 }
+
+export function investmentCycleProgress(investments: Investment[], cycle: string, contributed: Paise) {
+  const target = cycleInvestmentTotal(investments, cycle);
+  return { target, contributed, remaining: Math.max(0, target - contributed) };
+}

@@ -4,7 +4,7 @@ import { hasCycleTarget, investmentTarget, validCycleTargets, withCycleTarget } 
 import { calculateSafeToSpend, remainingPlannedInvestments } from "@/lib/engine/safe-to-spend";
 import { investmentContributions, portfolioValue } from "@/lib/engine/analytics";
 import { budgetPerformance } from "@/lib/engine/budgets";
-import { at, investmentTxn, makeAccount, makeInvestment, rs } from "../helpers/factories";
+import { at, investmentTxn, makeAccount, makeInvestment, rs, transfer } from "../helpers/factories";
 import type { Database } from "@/lib/domain/types";
 
 const cycle = "2026-11-24";
@@ -49,6 +49,42 @@ test("only reserved cash changes: targets cannot change balances, actual investm
   assert.equal(portfolioValue([custom], [payment], input.now), portfolioValue([investment], [payment], input.now));
   const future = { ...payment, id: "future", date: at("2026-12-10") };
   assert.equal(calculateSafeToSpend({ ...input, transactions: [future], investments: [custom] }).breakdown.find(l => l.id === "planned-investments")?.amount, rs(10000));
+});
+
+test("the combined cycle target is met by mutual fund contributions and includes unassigned investments", () => {
+  const current = "2026-12-21";
+  const fund = makeInvestment({ id: "fund", kind: "MUTUAL_FUND", monthlyContribution: rs(30000) });
+  const gold = makeInvestment({ id: "gold", kind: "GOLD", monthlyContribution: rs(30000) });
+  const payments = [
+    investmentTxn({ investmentId: fund.id, accountId: "bank", amount: rs(40000), date: at("2026-12-21") }),
+    investmentTxn({ investmentId: fund.id, accountId: "bank", amount: rs(10000), date: at("2026-12-26") }),
+    investmentTxn({ investmentId: fund.id, accountId: "bank", amount: rs(10000), date: at("2026-12-26") }),
+  ];
+  assert.equal(remainingPlannedInvestments([fund, gold], payments, current, 21), 0);
+  const other = investmentTxn({ investmentId: undefined, accountId: "bank", amount: rs(30000), date: at("2026-12-21") });
+  const result = calculateSafeToSpend({
+    transactions: [...payments, other], accounts: [makeAccount({ id: "bank", openingBalance: rs(130254) })],
+    incomeSources: [], investments: [fund, gold], recurring: [], goals: [], month: current,
+    cycleStartDay: 21, now: new Date("2026-12-29T14:30:00Z"),
+  });
+  assert.deepEqual(result.investmentPlan, { target: rs(60000), contributed: rs(90000), remaining: 0 });
+  assert.equal(result.bankBalance, rs(40254));
+  assert.equal(result.safeAmount, result.bankBalance);
+  assert.ok(!result.breakdown.some(line => line.id === "planned-investments"));
+});
+
+test("only actual contributions inside the cycle reduce its reserve", () => {
+  const fund = makeInvestment({ id: "fund", monthlyContribution: rs(30000) });
+  const paid = investmentTxn({ investmentId: undefined, date: at("2026-11-30"), amount: rs(8000) });
+  const future = investmentTxn({ date: at("2026-12-15"), amount: rs(15000) });
+  const earlier = investmentTxn({ date: at("2026-11-23"), amount: rs(40000) });
+  const transferOnly = transfer({ date: at("2026-11-29"), amount: rs(30000) });
+  const result = calculateSafeToSpend({
+    transactions: [paid, future, earlier, transferOnly], accounts: [], incomeSources: [], investments: [fund],
+    recurring: [], goals: [], month: cycle, cycleStartDay: 24, now: new Date("2026-12-02T12:00:00Z"),
+  });
+  assert.deepEqual(result.investmentPlan, { target: rs(30000), contributed: rs(8000), remaining: rs(22000) });
+  assert.equal(result.breakdown.find(line => line.id === "planned-investments")?.amount, rs(22000));
 });
 
 test("cycle target validation accepts exact money and rejects malformed dates and amounts", () => {
