@@ -16,6 +16,7 @@ import { formatFullDate, toDateInputValue } from "@/lib/domain/dates";
 import { classificationTime, dateForTransactionEdit, indiaNow, timingFor, UNKNOWN_TIMING } from "@/lib/domain/transaction-time";
 import { timedMealCategory } from "@/lib/engine/time-rules";
 import { formatMoney, formatMoneyPrecise, parseAmountInput } from "@/lib/domain/money";
+import { mutualFundBank } from "@/lib/domain/investment-funding";
 import type {
   Transaction,
   TransactionContext,
@@ -1031,7 +1032,11 @@ export function AddTransactionSheet({
                         <SelectableChip
                           key={investment.id}
                           selected={investment.id === draft.investmentId}
-                          onClick={() => patch({ investmentId: investment.id })}
+                          onClick={() => {
+                            const bank = investment.kind === "MUTUAL_FUND" && !editing && !parsed?.date && !touched.has("accountId")
+                              ? mutualFundBank(db?.profile, db?.accounts ?? []) : undefined;
+                            patch({ investmentId: investment.id, ...(bank ? { accountId: bank.id } : {}) });
+                          }}
                         >
                           {investment.name}
                         </SelectableChip>

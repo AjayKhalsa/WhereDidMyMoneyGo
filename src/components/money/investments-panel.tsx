@@ -12,6 +12,7 @@ import { transactionOccurredBy } from "@/lib/domain/transaction-time";
 import { useMoneyText } from "@/lib/hooks/use-privacy";
 import { parseAmountInput } from "@/lib/domain/money";
 import type { Investment, InvestmentKind } from "@/lib/domain/types";
+import { mutualFundBank } from "@/lib/domain/investment-funding";
 import {
   investmentContributions,
   portfolioValue,
@@ -21,6 +22,7 @@ import {
   addInvestmentContribution,
   deleteInvestment,
   saveInvestment,
+  updateProfile,
 } from "@/lib/data/actions";
 import { InvestmentTargetSheet } from "./investment-target-sheet";
 import { useFinance } from "@/lib/hooks/use-finance";
@@ -84,6 +86,7 @@ export function InvestmentsPanel() {
   return (
     <>
       <GrowwAllocations />
+      <MutualFundFunding />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-ink-secondary">{money(cycleInvestmentTotal(db?.investments ?? [], month))} targeted this cycle.</p>
         {breakdown.length > 0 && <Button size="sm" onClick={() => setTargetId(breakdown.find(b => b.investment.kind === "MUTUAL_FUND")?.investment.id ?? breakdown[0]!.investment.id)}>Adjust this month</Button>}
@@ -358,6 +361,32 @@ function valuedHint(investment: Investment | null): string {
   return `Last valued ${when}. Contributions since then are already counted on top.`;
 }
 
+function MutualFundFunding() {
+  const { db } = useFinance();
+  const toast = useToast();
+  const [saving, setSaving] = useState(false);
+  const accounts = db?.accounts.filter(account => account.isActive && account.type === "BANK") ?? [];
+  const preferred = mutualFundBank(db?.profile, accounts);
+  if (!accounts.length) return null;
+  return <details className="rounded-xl border border-line p-3">
+    <summary className="cursor-pointer text-sm font-medium">Mutual fund payment account{preferred ? ` · ${preferred.name}` : ""}</summary>
+    <div className="pt-3"><SelectField label="Default bank for mutual funds" disabled={saving} value={preferred?.id ?? ""}
+      onChange={async event => {
+        const accountId = event.target.value || null;
+        setSaving(true);
+        try {
+          await updateProfile({ mutualFundAccountId: accountId });
+          toast.show({ title: "Mutual fund payment account saved", tone: "success" });
+        } catch {
+          toast.show({ title: "Could not save payment account", tone: "error" });
+        } finally { setSaving(false); }
+      }}>
+      <option value="">Choose for each contribution</option>
+      {accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
+    </SelectField></div>
+  </details>;
+}
+
 function ContributionSheet({
   investment,
   onClose,
@@ -371,9 +400,11 @@ function ContributionSheet({
   const [amount, setAmount] = useState("");
   const [selected, setSelected] = useState<string | undefined>(investment?.id);
   const [date, setDate] = useState(() => toDateInputValue(new Date()));
-  const [fromAccountId, setFromAccountId] = useState<string | undefined>(
-    () => db?.accounts.find((a) => a.type === "BANK")?.id,
-  );
+  const [chosenAccountId, setFromAccountId] = useState<string | null>();
+  const holding = db?.investments.find(item => item.id === selected);
+  const defaultBank = db?.accounts.find(account => account.isActive && account.type === "BANK");
+  const preferred = holding?.kind === "MUTUAL_FUND" ? mutualFundBank(db?.profile, db?.accounts ?? []) : undefined;
+  const fromAccountId = chosenAccountId === undefined ? (preferred ?? defaultBank)?.id : chosenAccountId ?? undefined;
 
   const [lastId, setLastId] = useState(investment?.id);
   function suggestedAmount(item: Investment | null) {
@@ -386,6 +417,7 @@ function ContributionSheet({
   if (investment?.id !== lastId) {
     setLastId(investment?.id);
     setSelected(investment?.id);
+    setFromAccountId(undefined);
     setDate(toDateInputValue(new Date()));
     setAmount(suggestedAmount(investment));
   }

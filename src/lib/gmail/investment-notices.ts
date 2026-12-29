@@ -22,6 +22,7 @@ export const LINKED_ALLOCATION_REASON = "Groww allocation linked to a verified b
 export interface GrowwAllocation {
   message_id: string;
   transaction_id: string | null;
+  investment_funding_ids?: string[] | null;
   candidate: InvestmentNotice & {
     kind: "investment-allocation";
     provider: "Groww";
@@ -36,6 +37,7 @@ interface AllocationReceipt {
   candidate: unknown;
   status: string;
   reason: string | null;
+  investment_funding_ids?: string[] | null;
 }
 
 /** Existing review rows carry this reason only after aligned sender verification. */
@@ -54,7 +56,8 @@ export function confirmedGrowwAllocations(rows: AllocationReceipt[]): GrowwAlloc
       byOrder.set(notice.orderId, { ...row, candidate: { ...notice, kind: notice.kind, provider: notice.provider, netAmount: notice.netAmount, orderId: notice.orderId } });
     }
   }
-  return [...byOrder.values()].map(({ message_id, transaction_id, candidate }) => ({ message_id, transaction_id, candidate }));
+  return [...byOrder.values()].map(({ message_id, transaction_id, investment_funding_ids, candidate }) =>
+    ({ message_id, transaction_id, investment_funding_ids, candidate }));
 }
 
 function money(value: string): number | undefined {

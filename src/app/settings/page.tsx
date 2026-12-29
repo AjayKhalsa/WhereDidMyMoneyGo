@@ -390,7 +390,7 @@ function DataPanel() {
         <DataRow
           icon={<Upload className="h-4 w-4" strokeWidth={1.75} />}
           title="Import a statement"
-          description="HDFC, ICICI, or Axis — Excel, CSV, or HDFC PDF. Read entirely in your browser."
+          description="HDFC, ICICI or Axis spreadsheets, plus HDFC and ICICI PDFs. Read in your browser."
           action={
             <Button size="sm" onClick={() => setImporting(true)}>
               Import

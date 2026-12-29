@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
     const db = admin();
     const [connection, messages, pending, historical, ledger, sources, learned, profile] = await Promise.all([
       db.from("gmail_connections").select("email,start_date,last_synced_at,last_error,page_token,receipt_scan").eq("user_id", user.id).maybeSingle(),
-      completeLoad<Record<string, any>>((from,to)=>db.from("gmail_messages").select("message_id,subject,candidate,reason,status,category_review,transaction_id,category_review_snapshot",{count:"exact"}).eq("user_id",user.id).or("status.eq.review,category_review.eq.true").order("message_id").range(from,to),row=>row.message_id),
+      completeLoad<Record<string, any>>((from,to)=>db.from("gmail_messages").select("message_id,subject,candidate,reason,status,category_review,transaction_id,category_review_snapshot,investment_funding_ids",{count:"exact"}).eq("user_id",user.id).or("status.eq.review,category_review.eq.true").order("message_id").range(from,to),row=>row.message_id),
       db.from("gmail_messages").select("message_id", { count: "exact", head: true }).eq("user_id", user.id).eq("status", "pending"),
       db.from("gmail_backfill_runs").select("query,status,discovery_complete").eq("user_id", user.id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
       completeLoad<Record<string, any>>((from,to)=>db.from("transactions").select("*",{count:"exact"}).eq("user_id",user.id).order("id").range(from,to),row=>row.id),

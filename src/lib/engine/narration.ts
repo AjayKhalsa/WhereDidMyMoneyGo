@@ -1,6 +1,6 @@
 import type { TransactionType } from "@/lib/domain/types";
 import { merchantPayee } from './merchant-identity';
-import { isMutualFundPayee } from './investment-payee';
+import { growwAchReference, isMutualFundPayee } from './investment-payee';
 
 /**
  * Bank-narration cleanup for statement import.
@@ -60,6 +60,7 @@ const ACH_MANDATE = /^(ach|ecs)-/i;
 
 export function cleanBankNarration(raw: string): NarrationCleanupResult {
   const original = raw.trim();
+  if (growwAchReference(original)) return { cleaned: "Groww Pay Services", typeHint: "INVESTMENT" };
 
   // HDFC's quarterly interest line ("INT.PD:01APR2026-30JUN2026") never
   // contains the word "interest" in a form the parser's own TYPE_HINTS

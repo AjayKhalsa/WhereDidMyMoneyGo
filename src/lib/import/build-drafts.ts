@@ -1,4 +1,5 @@
 import { cleanBankNarration } from "@/lib/engine/narration";
+import { growwAchReference } from "@/lib/engine/investment-payee";
 import { parseExpenseInput } from "@/lib/engine/parser";
 import type {
   ClassificationRule,
@@ -84,7 +85,7 @@ export function buildImportDrafts(
     const amount = row.withdrawal > 0 ? row.withdrawal : row.deposit;
     const columnType: TransactionType = row.withdrawal > 0 ? "EXPENSE" : "INCOME";
     const direction = row.withdrawal > 0 ? "debit" as const : "credit" as const;
-    const reference = normalizeBankReference(row.reference) ?? bankReference(row.narration);
+    const reference = normalizeBankReference(growwAchReference(row.narration) ?? row.reference) ?? bankReference(row.narration);
     const possibleMatches = possibleExistingTransactions(existingTransactions, accountId, amount, row.date, direction, reference);
     const { cleaned, typeHint } = cleanBankNarration(row.narration);
     // A debit cannot become income because its narration mentions interest;
