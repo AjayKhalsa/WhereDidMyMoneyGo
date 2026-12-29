@@ -23,13 +23,19 @@ const EXTRA_MERCHANTS: MerchantEntry[] = [
   {name:'SodaBottleOpenerWala', aliases:['sodabottleopenerwala','soda bottle opener wala'], categoryId:'dining'},
 ];
 
+// Normalize the existing vocabulary once, outside the per-payment path.
+const merchantIndex = [...MERCHANTS, ...EXTRA_MERCHANTS].map(merchant => ({
+  merchant, phrases: [...merchant.aliases, merchant.name].map(alias => ' ' + normalized(alias) + ' '),
+}));
+
 /** Category evidence only: do not use this to merge financial identities or infer location. */
 export function recognizedMerchants(text: string): MerchantEntry[] {
   const haystack = ` ${normalized(text)} `;
-  const matches = [...MERCHANTS, ...EXTRA_MERCHANTS].filter(merchant =>
-    [...merchant.aliases, merchant.name].some(alias => haystack.includes(` ${normalized(alias)} `)));
+  const matches = merchantIndex.filter(entry => entry.phrases.some(alias => haystack.includes(alias)))
+    .map(entry => entry.merchant);
   // Explicit parent/sub-brand combination; retain the more specific merchant.
-  return matches.filter(m => !(m.name === 'Swiggy' && matches.some(v => v.name === 'Instamart'))
+  return matches.filter(m => !(m.name === 'Ola' && /\bola financial services\b/.test(normalized(text)))
+    && !(m.name === 'Swiggy' && matches.some(v => v.name === 'Instamart'))
     && !(m.name === 'YouTube Premium' && matches.some(v => v.name === 'YouTube Music'))
     && !(m.name === 'Amazon' && matches.some(v => ['Amazon Prime','Prime','Amazon Fresh'].includes(v.name)))
     && !(m.name === 'Prime' && matches.some(v => v.name === 'Amazon Prime') && !/\bprime ?video\b/.test(normalized(text)))

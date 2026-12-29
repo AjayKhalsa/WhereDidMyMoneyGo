@@ -34,16 +34,16 @@ test('unique CRED debit and successful card receipt route a repayment; equal com
  assert.equal(automaticTransfer(debit,'bank',[{messageId:'card',alert:card},{messageId:'bank2',alert:debit}],accounts),undefined);
  assert.equal(credDebit({...debit,merchant:'CRED TELECOM'}),false);
 });
-test('small-expense preference applies below 100 to masked payees and generic entries but preserves known merchants and income',()=>{
+test('small-expense preference applies below 150 to masked payees and generic entries but preserves known merchants and income',()=>{
  for(const merchant of ['Example Person (VPA: ********@okbank)','Another Person','UPI/P2M/123456789012/Another Person']){
   const result=classifiedAlert(a({merchant,direction:'debit',amount:9999,creditKind:undefined}),[],cats);
   assert.equal(result.categoryId,'transport.auto',merchant);assert.equal(result.classification?.needsReview,false);
  }
- assert.equal(classifiedAlert(a({direction:'debit',merchant:'Another Person',amount:10000}),[],cats).categoryId,'other');
+ assert.equal(classifiedAlert(a({direction:'debit',merchant:'Another Person',amount:15000}),[],cats).categoryId,'other');
  assert.equal(classifiedAlert(a({direction:'debit',merchant:'ZOMATO LTD',amount:8000}),[],cats).categoryId,'dining.delivery');
  assert.equal(classifiedAlert(a({direction:'debit',merchant:'Example Pharmacy',amount:5000}),[],cats).categoryId,'health.medicine');
  assert.equal(parseExpenseInput('58 Example Person').categoryId,'transport.auto');
- assert.equal(parseExpenseInput('100 Example Person').categoryId,'other');
+ assert.equal(parseExpenseInput('150 Example Person').categoryId,'other');
  const sms='Sent Rs.58.00\nFrom HDFC Bank A/C *1234\nTo Example Person\nOn 04/11/26\nRef 123456789012';
  assert.equal(parseExpenseInput(sms).categoryId,'transport.auto');
  assert.notEqual(parseExpenseInput(sms.replace('Sent','Received')).categoryId,'transport.auto');

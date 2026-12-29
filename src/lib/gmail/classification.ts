@@ -58,7 +58,7 @@ export function suggestCategory(a: Alert, rules: ClassificationRule[], categorie
   };
   const unknown=(reason:string):CategorySuggestion=>({categoryId:"other",confidence:0,source:"unknown",reason,needsReview:true,contexts:[]});
   if(a.direction!=="debit"||a.special)return unknown("Confirm the financial purpose before categorizing.");
-  const selection=selectClassificationRule(merchantPayee(a.merchant),(allowSmallDefault?smallExpenseRules(rules,merchantPayee(a.merchant),a.amount):rules).filter(r=>valid.has(r.categoryId)),actualTime);
+  const selection=selectClassificationRule(merchantPayee(a.merchant),(allowSmallDefault?smallExpenseRules(rules,a.amount):rules).filter(r=>valid.has(r.categoryId)),actualTime);
   if(selection.conflicts.length)return unknown("Conflicting saved categories for this payee.");
   if(selection.rule){
     const r=selection.rule;
@@ -80,10 +80,10 @@ export function suggestCategory(a: Alert, rules: ClassificationRule[], categorie
   const knownCategory=known.length===1?(valid.has(known[0]!.categoryId)?known[0]!.categoryId:known[0]!.categoryId.split('.')[0]):undefined;
   if(knownCategory&&valid.has(knownCategory))return mealSuggestion(knownCategory) ?? {categoryId:knownCategory,confidence:0.9,source:'vocabulary',reason:'Recognized merchant vocabulary.',needsReview:false,contexts:[]};
   if(known.length===0&&valid.has('dining')&&diningBusiness(payee)) return mealSuggestion('dining') ?? {categoryId:'dining',confidence:0.87,source:'vocabulary',reason:'Food-business descriptor in the payee name; no branch, location or meal time inferred.',needsReview:false,contexts:[]};
-  const excluded=/\b(?:bank|cred|dreamplug|fund|investment|mandate|loan|repayment|billpay)\b/i.test(a.merchant)||selfNames.some(n=>n&&key.includes(classificationMerchantKey(n)));
+  const excluded=/\b(?:bank|cred|dreamplug|fund|investment|mandate|loan|repayment|billpay)\b/i.test(payee.replace(/\(vpa:[^)]*\)/gi,""))||selfNames.some(n=>n&&key.includes(classificationMerchantKey(n)));
   if(allowSmallDefault&&!excluded&&smallExpenseDefault(a.amount)){
     const categoryId=transportAutoCategory(categories);
-    return {categoryId:categoryId??'other',confidence:categoryId?0.86:0,source:'small-upi',reason:categoryId?'Your preference: otherwise unrecognized expenses below ₹100 → Transport / Auto. Saved choices and recognized merchants take priority.':'Your under-₹100 Auto preference applies, but its category is missing or ambiguous.',needsReview:!categoryId,contexts:[]};
+    return {categoryId:categoryId??'other',confidence:categoryId?0.86:0,source:'small-upi',reason:categoryId?'Your preference: otherwise unrecognized expenses below ₹150 → Transport / Auto. Saved choices and recognized merchants take priority.':'Your under-₹150 Auto preference applies, but its category is missing or ambiguous.',needsReview:!categoryId,contexts:[]};
   }
   return unknown('Financial debit recorded; choose its category.');
 }

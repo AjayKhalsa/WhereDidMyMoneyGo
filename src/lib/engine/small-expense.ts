@@ -1,9 +1,6 @@
 import type {ClassificationRule} from '@/lib/domain/types';
-import {explicitCorrection} from './classification-rules';
-import {classificationMerchantKey} from './merchant-identity';
-import {recognizedMerchants} from './merchant-recognition';
 /** Owner preference: fallback only; explicit choices and merchant evidence win. */
-export const AUTO_EXPENSE_LIMIT=10000; // paise, strictly less than ₹100
+export const AUTO_EXPENSE_LIMIT=15000; // paise, strictly less than ₹150
 export const smallExpenseDefault=(amount:number|null|undefined)=>Number.isSafeInteger(amount)&&amount!>0&&amount!<AUTO_EXPENSE_LIMIT;
 export function transportAutoCategory(categories:Array<{id:string;name?:string;parentId?:string|null}>):string|undefined {
  const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -13,13 +10,8 @@ export function transportAutoCategory(categories:Array<{id:string;name?:string;p
 }
 
 /** A weak guess for a surname must not override the default for another payee. */
-export function smallExpenseRules(rules:ClassificationRule[],text:string,amount:number|null|undefined):ClassificationRule[]{
+export function smallExpenseRules(rules:ClassificationRule[],amount:number|null|undefined):ClassificationRule[]{
  if(!smallExpenseDefault(amount))return rules;
- const key=classificationMerchantKey(text);
- return rules.filter(r=>{
-  if(r.conditions||r.learningEvidence||explicitCorrection(r)||r.confidence>=0.85)return true;
-  if(r.categoryId==='other')return false;
-  const alias=r.merchant&&classificationMerchantKey(r.merchant);
-  return !(alias&&alias!==key&&key.split(' ').length>=2&&alias.split(' ').length===1&&!recognizedMerchants(text).length&&!recognizedMerchants(r.merchant!).length);
- });
+ // A low-confidence, unconfirmed guess would only send this debit to Other.
+ return rules.filter(r=>r.conditions || r.learningEvidence || r.confidence>=0.85);
 }

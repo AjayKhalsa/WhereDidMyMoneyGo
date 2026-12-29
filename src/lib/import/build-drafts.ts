@@ -95,6 +95,7 @@ export function buildImportDrafts(
 
     const parsed = parseExpenseInput(`${amount / 100} ${cleaned}`, {
       rules,
+      allowSmallDefault: type === "EXPENSE",
       date: new Date(row.date),
     });
     const description = parsed.description || cleaned;
