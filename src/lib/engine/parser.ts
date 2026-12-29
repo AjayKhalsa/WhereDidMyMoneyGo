@@ -389,6 +389,8 @@ export function suggestReversal(
 }
 
 export interface ParseOptions {
+  /** Statement credits may suggest refund categories, never an assumed ride. */
+  allowSmallDefault?: boolean;
   /** Verified/user-confirmed India wall-clock, never the time of logging. */
   actualTime?: string;
   rules?: ClassificationRule[];
@@ -451,7 +453,7 @@ export function parseExpenseInput(
 
   const rules = options.rules ?? [];
   const tagged = extractTags(input);
-  const tokens = tokenize(tagged.text);
+  const tokens = tokenize(tagged.text.replace(/\(vpa:[^)]*\)/gi, ""));
   const amountMatch = extractAmount(tokens);
   const normalised = tokens.map((t) => t.clean).join(" ");
 
@@ -463,7 +465,7 @@ export function parseExpenseInput(
   const { type } = typeDetection;
 
   // ---- 1. A learned rule beats everything the lexicon knows. -------------
-  const ruleSelection = selectClassificationRule(normalised, smallExpenseRules(rules,normalised,amountMatch?.amount), options.actualTime);
+  const ruleSelection = selectClassificationRule(normalised, options.allowSmallDefault === false ? rules : smallExpenseRules(rules,amountMatch?.amount), options.actualTime);
   const rule = ruleSelection.rule;
 
   // ---- 2. Lexicon signals ------------------------------------------------
@@ -550,7 +552,7 @@ export function parseExpenseInput(
   }
 
   if (!rule && !ruleSelection.conflicts.length && type === "EXPENSE") {
-    const specific = automaticSubcategory(normalised);
+    const specific = automaticSubcategory(tagged.text);
     const explicitMeal = activityHits.some(hit => ['dining.breakfast','dining.lunch','dining.snacks','dining.dinner'].includes(hit.categoryId));
     if (specific && !(specific.mealEligible && explicitMeal)) {
       categoryId = (specific.mealEligible ? timedMealCategory(specific.parentId, options.actualTime, normalised) : undefined) ?? specific.categoryId;
@@ -567,9 +569,9 @@ export function parseExpenseInput(
     }
   }
 
-  if (type === 'EXPENSE' && categoryId === UNCATEGORISED_ID && !rule && !ruleSelection.conflicts.length && smallExpenseDefault(amountMatch?.amount)) {
+  if (type === 'EXPENSE' && categoryId === UNCATEGORISED_ID && !rule && !ruleSelection.conflicts.length && options.allowSmallDefault !== false && smallExpenseDefault(amountMatch?.amount)) {
     categoryId='transport.auto';baseScore=0.86;
-    reasons.push('Your default: otherwise unrecognized expenses below ₹100 are Transport / Auto');
+    reasons.push('Your default: otherwise unrecognized expenses below ₹150 are Transport / Auto');
   }
 
   // ---- 3b. A resolved transfer/card-payment shape is as strong a signal as

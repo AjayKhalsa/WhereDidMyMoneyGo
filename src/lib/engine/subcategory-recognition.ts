@@ -1,9 +1,11 @@
+import { businessCategory } from './business-descriptors';
 import { diningBusiness, recognizedMerchants } from './merchant-recognition';
 
 interface SubcategoryEvidence { categoryId:string; parentId:string; reason:string; mealEligible:boolean }
 /** Shared by Gmail and quick entry. Category evidence never changes financial identity. */
 export function automaticSubcategory(text:string):SubcategoryEvidence|undefined {
-  const value=text.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  const value=text.toLowerCase().replace(/\bupi[-/]([^/@]+?)-[\w.]+@[\w.]+-.+$/, '$1')
+    .replace(/\bupi\/p2[am]\/\d+\/([^/]+)\/.+$/, '$1').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/\(vpa:[^)]*\)/g,'').replace(/[^a-z0-9]+/g,' ').trim();
   const known=recognizedMerchants(text);
   if(known.length>1)return;
   const name=known[0]?.name;
@@ -38,6 +40,13 @@ export function automaticSubcategory(text:string):SubcategoryEvidence|undefined 
   ];
   if(/\b(?:equipment|supplier|supplies|wholesale|consultancy|software|academy|school)\b/.test(value)&&/\b(?:pharmacy|salon|chemist)\b/.test(value))return;
   const matches=signals.filter(([pattern,id])=>pattern.test(value) && (!known.length || known[0]!.categoryId.split('.')[0]===id.split('.')[0]));
+  if (!matches.length) {
+    const id = businessCategory(value);
+    const broad = known[0]?.categoryId;
+    if (id && (!broad || id.startsWith(broad + '.'))) {
+      return result(id,'Business description in the payee name.',id==='dining.restaurant');
+    }
+  }
   if(new Set(matches.map(([,id])=>id)).size!==1)return;
   const [,id,reason]=matches[0]!;
   return result(id,reason);

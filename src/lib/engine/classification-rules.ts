@@ -7,8 +7,8 @@ import { isMealCategory, ruleConditionsMatch } from './time-rules';
 export const explicitCorrection = (rule: ClassificationRule) =>
   ['gmail-correction', 'manual-correction'].includes(rule.learningEvidence?.source ?? '');
 
-/** Weak, unscoped legacy meal guesses must not block stronger merchant evidence.
- * Explicit corrections, conditional rules and cross-family choices are preserved. */
+/** Weak, unscoped legacy guesses must not block stronger merchant evidence.
+ * Explicit corrections, conditional rules and confident choices are preserved. */
 function supersededLegacyRule(rule: ClassificationRule, text: string): boolean {
   if (rule.conditions) return false;
   // A single edited meal or repeated historic meals do not establish the
@@ -22,6 +22,7 @@ function supersededLegacyRule(rule: ClassificationRule, text: string): boolean {
   if (rule.learningEvidence || rule.confidence >= 0.85) return false;
   const known = recognizedMerchants(text);
   const category = specific?.categoryId ?? (known.length === 1 ? known[0]!.categoryId : undefined);
+  if (specific && (rule.categoryId === 'other' || rule.timesApplied <= 1)) return true;
   return !!category && (rule.categoryId.split('.')[0] === category.split('.')[0]
     || rule.pattern === 'district' && category === 'dining.restaurant');
 }

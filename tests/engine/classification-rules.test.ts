@@ -99,7 +99,7 @@ test('all built-in merchant display names classify to their intended family in b
   assert.equal(classify(merchant.name,[]).categoryId?.split('.')[0],expected,`${merchant.name} Gmail`);
   assert.equal(parseExpenseInput(`416 ${merchant.name}`).categoryId.split('.')[0],expected,`${merchant.name} quick entry`);
  }
- assert.equal(classify('Amazon Fresh',[]).categoryId,'essentials');
+ assert.equal(classify('Amazon Fresh',[]).categoryId,'dining.groceries');
  assert.equal(parseExpenseInput('416 Indian Oil').categoryId,'transport.fuel');
  assert.equal(parseExpenseInput('416 oil').categoryId,'essentials','Real grocery wording is preserved');
 });
