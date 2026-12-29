@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { isInvestmentNotice, type InvestmentNotice } from "@/lib/gmail/investment-notices";
+import { isInvestmentNotice, VERIFIED_ALLOCATION_REASON, type InvestmentNotice } from "@/lib/gmail/investment-notices";
 import { isInvestmentDebit, isMutualFundDebit, type Alert } from "@/lib/gmail/alerts";
 import { useNotifications } from '@/lib/hooks/use-notifications';
 import { useFinance } from "@/lib/hooks/use-finance";
 import { refreshDatabase } from "@/lib/data/store";
-import { formatMoney } from "@/lib/domain/money";
+import { formatMoney, formatMoneyPrecise } from "@/lib/domain/money";
 import { InfoButton } from "@/components/ui/info-button";
 import { Button, Card, Section } from "@/components/ui/primitives";
 import { possibleExistingTransactions } from "@/lib/import/identity";
@@ -128,17 +128,18 @@ function InvestmentReviewRow({ mail, notice, email, disabled, onSaved }: { mail:
   return <div className="space-y-3 border-t border-line pt-4">
     <p className="text-sm font-medium">{notice.scheme}</p>
     <p className="text-xs text-ink-tertiary">{notice.provider} · {notice.kind === "investment-allocation" ? "Allocation confirmation" : "Upcoming SIP"}</p>
-    {notice.netAmount !== undefined && <p className="text-sm">Allocated value: {formatMoney(notice.netAmount)}{notice.units ? ` · ${notice.units} units` : ""}</p>}
+    {notice.netAmount !== undefined && <p className="text-sm">{formatMoneyPrecise(notice.netAmount)} allocated{notice.units ? ` · ${notice.units} units` : ""}</p>}
     {notice.orderId && <p className="break-all text-xs text-ink-tertiary">Order: {notice.orderId}</p>}
     <p className="text-sm text-ink-secondary">{mail.reason}</p>
-    <p className="text-xs text-ink-tertiary">This confirms an investment. Link its bank payment; don’t add another expense.</p>
+    {notice.kind === "investment-allocation" && notice.provider === "Groww" && mail.reason === VERIFIED_ALLOCATION_REASON &&
+      <Link className="block text-sm font-medium text-accent underline" href="/money#investments">Record or link bank debit</Link>}
     <a className="text-sm underline" target="_blank" rel="noreferrer" href={`https://mail.google.com/mail/u/?authuser=${encodeURIComponent(email ?? "")}#all/${mail.message_id}`}>View original email</a>
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     <div><Button size="sm" variant="quiet" disabled={disabled || busy} onClick={() => {
       setBusy(true); setError("");
       void api("/review", "POST", { action: "ignore", messageId: mail.message_id }).then(onSaved)
         .catch(e => setError(e instanceof Error ? e.message : "Could not save.")).finally(() => setBusy(false));
-    }}>Already recorded / dismiss</Button></div>
+    }}>Dismiss email</Button></div>
   </div>;
 }
 

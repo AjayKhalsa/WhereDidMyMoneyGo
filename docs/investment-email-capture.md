@@ -8,6 +8,12 @@ Bank evidence provides the gross contribution, funding account and bank date. Th
 
 The server-only function in `20261223064500_gmail_investment_debits.sql` uses the shared financial-event importer. Apply the migration before deploying its callers. The existing production approval process applies to older reviewed debits.
 
+## Groww allocations without a bank alert
+
+Money → Investments shows authenticated Groww allocations by order ID, with their exact net value and units. An allocation can remain visible while the cash debit is pending. A posted statement debit can be linked to the order. When the statement debit is missing from the app, record its actual account, gross amount, bank posting date and reference as Invested. A combined debit can cover several orders up to its recorded amount.
+
+Apply the Groww allocation reconciliation migration before deploying the review actions. It uses the existing financial-event importer for cash and updates the allocation link in the same transaction. The two amounts remain separate, and duplicate notices or a concurrent save do not produce additional cash movements.
+
 ## Earlier capture audit
 
 ## Findings

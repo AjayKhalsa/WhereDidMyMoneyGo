@@ -16,6 +16,47 @@ export interface InvestmentNotice {
   tail?: string;
 }
 
+export const VERIFIED_ALLOCATION_REASON = "Units allocated. Match the actual bank debit before recording an investment. Allocated value may differ from the cash debited; the email date is not proof of the bank posting date.";
+export const LINKED_ALLOCATION_REASON = "Groww allocation linked to a verified bank debit.";
+
+export interface GrowwAllocation {
+  message_id: string;
+  transaction_id: string | null;
+  candidate: InvestmentNotice & {
+    kind: "investment-allocation";
+    provider: "Groww";
+    netAmount: number;
+    orderId: string;
+  };
+}
+
+interface AllocationReceipt {
+  message_id: string;
+  transaction_id: string | null;
+  candidate: unknown;
+  status: string;
+  reason: string | null;
+}
+
+/** Existing review rows carry this reason only after aligned sender verification. */
+export function confirmedGrowwAllocations(rows: AllocationReceipt[]): GrowwAllocation[] {
+  const byOrder = new Map<string, GrowwAllocation>();
+  for (const row of rows) {
+    if (!(row.status === "review" && row.reason === VERIFIED_ALLOCATION_REASON && row.transaction_id === null)
+        && !(row.status === "logged" && row.reason === LINKED_ALLOCATION_REASON && row.transaction_id)) continue;
+    const notice = row.candidate;
+    if (!isInvestmentNotice(notice) || notice.kind !== "investment-allocation" || notice.provider !== "Groww"
+        || typeof notice.scheme !== "string" || !notice.scheme.trim()
+        || typeof notice.netAmount !== "number" || !Number.isSafeInteger(notice.netAmount) || notice.netAmount <= 0
+        || typeof notice.orderId !== "string" || !/^[A-Z0-9]{8,64}$/.test(notice.orderId)) continue;
+    const prior = byOrder.get(notice.orderId);
+    if (!prior || (!prior.transaction_id && row.transaction_id)) {
+      byOrder.set(notice.orderId, { ...row, candidate: { ...notice, kind: notice.kind, provider: notice.provider, netAmount: notice.netAmount, orderId: notice.orderId } });
+    }
+  }
+  return [...byOrder.values()].map(({ message_id, transaction_id, candidate }) => ({ message_id, transaction_id, candidate }));
+}
+
 function money(value: string): number | undefined {
   if (!/^\d+(?:,\d{3})*(?:\.\d{1,2})?$/.test(value)) return;
   const amount = Math.round(Number(value.replace(/,/g, "")) * 100);
@@ -61,5 +102,5 @@ export function parseInvestmentNotice(from: string, subject: string, text: strin
 export function investmentNoticeReason(notice: InvestmentNotice): string {
   return notice.kind === "investment-schedule"
     ? "Upcoming SIP only; this reminder does not confirm a debit. No payment was created."
-    : "Units allocated. Match the actual bank debit before recording an investment. Allocated value may differ from the cash debited; the email date is not proof of the bank posting date.";
+    : VERIFIED_ALLOCATION_REASON;
 }

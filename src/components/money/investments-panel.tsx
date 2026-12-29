@@ -33,6 +33,7 @@ import { useToast } from "@/components/ui/toast";
 import { AccountPicker } from "@/components/pickers/pickers";
 import { createId } from "@/lib/utils";
 import { MoneyRow } from "./disclosure-panel";
+import { GrowwAllocations } from "./groww-allocations";
 
 /** Recorded contributions and dated values. Returns require a complete cost basis,
  * which older imported holdings do not necessarily have. */
@@ -82,6 +83,7 @@ export function InvestmentsPanel() {
 
   return (
     <>
+      <GrowwAllocations />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-ink-secondary">{money(cycleInvestmentTotal(db?.investments ?? [], month))} targeted this cycle.</p>
         {breakdown.length > 0 && <Button size="sm" onClick={() => setTargetId(breakdown.find(b => b.investment.kind === "MUTUAL_FUND")?.investment.id ?? breakdown[0]!.investment.id)}>Adjust this month</Button>}
